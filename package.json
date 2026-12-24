@@ -1,0 +1,55 @@
+{
+  "name": "screenmir",
+  "version": "0.1.0",
+  "description": "Local mobile streaming studio for Windows",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "check": "node scripts/check.js",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.screenmir.studio",
+    "productName": "ScreenMir Studio",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "LICENSE",
+      "NOTICE.md"
+    ],
+    "extraResources": [
+      {
+        "from": "native/AudioBridge/publish",
+        "to": "audio-bridge",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "artifactName": "ScreenMir-Setup-${version}-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "ScreenMir-Portable-${version}-${arch}.${ext}"
+    }
+  }
+}

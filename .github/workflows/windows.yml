@@ -1,0 +1,82 @@
+name: Windows build and verification
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm test
+      - run: npm run check
+  windows:
+    needs: core
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build Windows Bluetooth bridge
+        shell: pwsh
+        run: dotnet publish native/AudioBridge/AudioBridge.csproj -c Release -r win-x64 --self-contained true -o native/AudioBridge/publish
+      - name: Restore desktop build tools
+        shell: pwsh
+        run: |
+          if (Test-Path package-lock.json) { npm ci } else { npm install --no-audit --no-fund }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - run: npm test
+      - run: npm run check
+      - name: Package installer and portable executable
+        run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Verify artifacts and calculate SHA-256
+        shell: pwsh
+        run: |
+          $exe = @(Get-ChildItem dist -Filter 'ScreenMir-*.exe' -File)
+          if ($exe.Count -ne 2) { throw "Expected installer and portable executable; found $($exe.Count)" }
+          foreach ($file in $exe) {
+            $stream = [IO.File]::OpenRead($file.FullName)
+            try {
+              if ($stream.ReadByte() -ne 77 -or $stream.ReadByte() -ne 90) { throw "Invalid PE signature: $($file.Name)" }
+            } finally { $stream.Dispose() }
+          }
+          $exe | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() )  $($_.Name)" } | Set-Content dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenmir-windows-x64
+          path: |
+            dist/ScreenMir-*.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: screenmir-windows-x64
+          path: release
+      - name: Publish development prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" release/* --prerelease --title "ScreenMir $TAG (hardware validation required)" --notes "Development build. Automated tests and packaging passed. iPhone, Android, Bluetooth and BGMI physical-device validation is outstanding. Install the separate open-source engines as documented."

@@ -1,0 +1,113 @@
+'use strict';
+const {app,BrowserWindow,ipcMain,dialog,shell}=require('electron');
+const path=require('node:path');
+const fs=require('node:fs/promises');
+const {IOSClient}=require('./core/ios');
+const {AndroidEngine}=require('./core/android');
+const {BluetoothBridge}=require('./core/bluetooth');
+const {PROFILES}=require('./core/profiles');
+const {report}=require('./core/diagnostic');
+const urls={
+  ios:'https://github.com/RayrenSX/iPhoneMirror/releases/tag/v1.8.5',
+  android:'https://github.com/Genymobile/scrcpy/releases',
+  obs:'https://obsproject.com/download',
+  iosGuide:'https://github.com/RayrenSX/iPhoneMirror/blob/main/docs/en/USER_GUIDE.md',
+  apiGuide:'https://github.com/RayrenSX/iPhoneMirror/blob/main/docs/api/README.md'
+};
+let window,ios,iosSelected,iosPoll,android,bluetooth,settings,settingsFile;
+let pending=false, scanning=false;
+const state={iosConnected:false,iosDevices:[],iosState:'idle',geometry:null,androidDevices:[],androidState:'idle',metrics:{fps:null,resolution:null},bluetoothDevices:[],bluetoothState:'idle',bluetoothRoute:null,notice:'Ready to connect.',profiles:PROFILES};
+const snapshot=()=>({...state,settings:{...settings}});
+function publish(){if(window&&!window.isDestroyed())window.webContents.send('state',snapshot());}
+function notice(message){state.notice=String(message).slice(0,350);publish();}
+function ensureIdle(){if(pending)throw new Error('Please wait for the current connection operation.');}
+async function operation(fn){ensureIdle();pending=true;try{return await fn();}finally{pending=false;publish();}}
+async function saveSettings(){const tmp=settingsFile+'.tmp';await fs.mkdir(path.dirname(settingsFile),{recursive:true});await fs.writeFile(tmp,JSON.stringify(settings,null,2),{mode:0o600});await fs.rename(tmp,settingsFile);}
+function route(name,fn){
+  ipcMain.handle(name,async(event,...args)=>{
+    if(!window||event.sender!==window.webContents||event.senderFrame!==window.webContents.mainFrame)throw new Error('Untrusted IPC caller.');
+    try{return {ok:true,value:await fn(...args)};}catch(e){const message=String(e?.message||'Operation failed.').slice(0,350);notice(message);return {ok:false,error:message};}
+  });
+}
+async function pollIOS(){
+  if(!ios||!iosSelected||scanning||pending)return;
+  scanning=true;
+  const client=ios,id=iosSelected;
+  try{const live=await client.status(id);if(ios!==client||iosSelected!==id)return;state.iosState=live.capturing?'running':live.online===false?'disconnected':'idle';state.geometry=live.geometry||null;}
+  catch{if(ios!==client||iosSelected!==id)return;state.iosState='disconnected';state.geometry=null;}
+  finally{scanning=false;publish();}
+}
+function createWindow(){
+  window=new BrowserWindow({width:1390,height:910,minWidth:900,minHeight:650,backgroundColor:'#0c1119',title:'ScreenMir Studio',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true}});
+  window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  window.webContents.on('will-navigate',e=>e.preventDefault());
+  window.webContents.session.setPermissionRequestHandler((_w,_p,cb)=>cb(false));
+  window.loadFile(path.join(__dirname,'ui','index.html'));
+  window.on('closed',()=>{window=null;});
+}
+app.whenReady().then(async()=>{
+  settingsFile=path.join(app.getPath('userData'),'settings.json');
+  settings={scrcpyPath:'',iosPort:17890,preset:'latency',audio:'output',theme:'dark'};
+  try{const raw=JSON.parse(await fs.readFile(settingsFile,'utf8'));for(const k of Object.keys(settings))if(typeof raw[k]===typeof settings[k])settings[k]=raw[k];}catch{}
+  if(!Object.hasOwn(PROFILES,settings.preset))settings.preset='latency';
+  if(!['output','playback','off'].includes(settings.audio))settings.audio='output';
+  if(!['dark','light'].includes(settings.theme))settings.theme='dark';
+  android=new AndroidEngine();
+  const helper=app.isPackaged?path.join(process.resourcesPath,'audio-bridge','AudioBridge.exe'):path.join(__dirname,'..','native','AudioBridge','publish','AudioBridge.exe');
+  bluetooth=new BluetoothBridge(helper);
+  android.on('status',s=>{state.androidState=s;publish();});
+  android.on('metrics',m=>{state.metrics={...m};publish();});
+  android.on('warning',notice);
+  bluetooth.on('status',s=>{state.bluetoothState=s;if(s==='idle'||s==='error')state.bluetoothRoute=null;publish();});
+  bluetooth.on('route',s=>{state.bluetoothRoute=s;publish();});
+  bluetooth.on('warning',notice);
+  route('state:get',()=>snapshot());
+  route('settings:update',async(changes)=>{
+    if(!changes||typeof changes!=='object')throw new Error('Invalid settings.');
+    if(Object.hasOwn(changes,'preset')&&Object.hasOwn(PROFILES,changes.preset))settings.preset=changes.preset;
+    if(['output','playback','off'].includes(changes.audio))settings.audio=changes.audio;
+    if(['dark','light'].includes(changes.theme))settings.theme=changes.theme;
+    await saveSettings();publish();return {...settings};
+  });
+  route('setup:chooseScrcpy',async()=>{
+    const result=await dialog.showOpenDialog(window,{title:'Select the official scrcpy executable',properties:['openFile'],filters:[{name:'Executable',extensions:['exe']}]});
+    if(result.canceled)return null;
+    if(path.basename(result.filePaths[0]).toLowerCase()!=='scrcpy.exe')throw new Error('Select scrcpy.exe from the extracted official distribution.');
+    settings.scrcpyPath=result.filePaths[0];await saveSettings();notice('Android engine path saved.');return settings.scrcpyPath;
+  });
+  route('setup:openLink',async(name)=>{if(!Object.hasOwn(urls,name))throw new Error('Unknown link.');await shell.openExternal(urls[name]);});
+  route('ios:connect',async(port,key)=>operation(async()=>{
+    if(iosSelected)throw new Error('Detach the current iOS session before changing its API connection.');
+    const candidate=new IOSClient({port,key});const devices=await candidate.list();
+    ios=candidate;state.iosConnected=true;state.iosDevices=devices;settings.iosPort=port;await saveSettings();notice('Connected to the local iOS engine.');return devices;
+  }));
+  route('ios:list',()=>operation(async()=>{if(!ios)throw new Error('Connect the local iOS API in Setup.');state.iosDevices=await ios.list();return state.iosDevices;}));
+  route('ios:start',id=>operation(async()=>{
+    if(!ios)throw new Error('Connect the iOS engine in Setup.');
+    if(state.androidState==='starting'||state.androidState==='running')throw new Error('Stop the Android session before opening iOS.');
+    if(iosSelected&&iosSelected!==id)throw new Error('Detach the existing iOS session first.');
+    if(!state.iosDevices.some(d=>d.id===id))throw new Error('Refresh and select an available device.');
+    state.iosState='starting';publish();
+    try{const live=await ios.start(id);iosSelected=id;state.iosState='running';state.geometry=live.geometry||null;notice('Native iOS preview is open. Add that window in OBS.');return live;}catch(e){state.iosState='error';throw e;}
+  }));
+  route('ios:snapshot',()=>operation(async()=>{if(!ios||!iosSelected||state.iosState!=='running')throw new Error('Open an active iOS capture first.');return ios.screenshot(iosSelected);}));
+  route('ios:detach',()=>{ensureIdle();iosSelected=null;state.iosState='idle';state.geometry=null;notice('Detached from ScreenMir only. Stop mirroring in the Mirract native window when finished.');});
+  route('android:list',()=>operation(async()=>{state.androidDevices=await android.list(settings.scrcpyPath);return state.androidDevices;}));
+  route('android:start',id=>operation(async()=>{
+    if(iosSelected)throw new Error('Detach the iOS session before opening Android.');
+    await android.start(settings.scrcpyPath,{serial:id,preset:settings.preset,audio:settings.audio});notice('Android capture is starting. Wait for native frame confirmation.');
+  }));
+  route('android:stop',()=>{ensureIdle();android.stop();});
+  route('bluetooth:list',()=>operation(async()=>{state.bluetoothDevices=await bluetooth.list();return state.bluetoothDevices;}));
+  route('bluetooth:connect',id=>operation(async()=>{if(!state.bluetoothDevices.some(d=>d.id===id))throw new Error('Refresh and select a paired device.');await bluetooth.connect(id);notice('Opening Bluetooth audio receiver.');}));
+  route('bluetooth:disconnect',()=>{ensureIdle();bluetooth.disconnect();});
+  route('diagnostic:save',async(checks,mode)=>{
+    const safeMode=['usb','hybrid','wireless','android'].includes(mode)?mode:'usb';
+    const result=await dialog.showSaveDialog(window,{title:'Save local audio compatibility report',defaultPath:'screenmir-audio-test.json',filters:[{name:'JSON',extensions:['json']}]});
+    if(result.canceled)return false;
+    await fs.writeFile(result.filePath,JSON.stringify({appVersion:app.getVersion(),createdAt:new Date().toISOString(),mode:safeMode,...report(checks)},null,2),'utf8');notice('Audio compatibility report saved.');return true;
+  });
+  iosPoll=setInterval(pollIOS,2000);iosPoll.unref();createWindow();
+});
+app.on('window-all-closed',()=>app.quit());
+app.on('before-quit',()=>{clearInterval(iosPoll);android?.stop();bluetooth?.disconnect();});

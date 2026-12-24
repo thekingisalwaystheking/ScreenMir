@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><title>ScreenMir Studio</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<aside class="sidebar">
+ <div class="brand"><div class="mark"><span></span><span></span></div><div><strong>ScreenMir</strong><small>STUDIO</small></div></div>
+ <nav aria-label="Workspace"><button class="nav active" data-page="studio"><span class="nav-icon">▣</span> Studio</button><button class="nav" data-page="audio"><span class="nav-icon">≋</span> Audio lab</button><button class="nav" data-page="setup"><span class="nav-icon">⚙</span> Setup</button></nav>
+ <div class="side-bottom"><div class="privacy"><span class="dot"></span> Local processing</div><small>No account · No watermark</small><button id="theme" class="quiet" aria-label="Toggle theme">Switch theme</button><div class="version">v0.1.0 · Development</div></div>
+</aside>
+<main>
+<header><div><div class="eyebrow">MOBILE STREAMING WORKSPACE</div><h1 id="heading">Studio</h1></div><div class="status-pill" id="topStatus"><span class="dot idle"></span><span id="topText">Not connected</span></div></header>
+<section id="studio" class="page">
+ <div class="workspace">
+  <div class="panel stage">
+   <div class="panel-head"><div><h2>Capture workspace</h2><p>Native video output for streaming and recording</p></div><span class="tag" id="captureTag">IDLE</span></div>
+   <div class="preview" id="preview"><div class="preview-grid"></div><img id="snapshot" alt="Snapshot from selected iOS device" hidden><div id="emptyPreview" class="empty"><div class="device-mark"><span></span></div><h3 id="previewTitle">Connect your device</h3><p id="previewCopy">Choose iPhone or Android, then open a clean native capture window.</p></div><span id="snapshotLabel" class="snapshot-label" hidden>STILL SNAPSHOT · not live</span></div>
+   <div class="metrics"><div><label>Capture state</label><strong id="captureState">Idle</strong></div><div><label>Resolution</label><strong id="resMetric">—</strong></div><div><label>Measured FPS</label><strong id="fpsMetric">—</strong></div><div><label>Output</label><strong>Native window</strong></div></div>
+   <div class="stage-actions"><button class="secondary" id="snapshotBtn" disabled>Take iOS snapshot</button><button id="stopBtn" class="secondary" disabled>Stop / detach</button></div>
+  </div>
+  <div class="right-stack">
+   <div class="panel device-panel"><h2>Device connection</h2><div class="platform"><button class="platform-btn selected" data-platform="ios">iPhone / iPad</button><button class="platform-btn" data-platform="android">Android</button></div>
+   <div id="iosControls"><label for="iosDevices">Detected iOS source</label><select id="iosDevices"><option value="">Connect engine in Setup</option></select><p class="hint" id="iosHint">USB recommended. Unlock your device and trust this PC.</p><div class="inline"><button id="refreshIOS" class="secondary">Refresh</button><button id="startIOS" class="primary">Open capture</button></div></div>
+   <div id="androidControls" hidden><label for="androidDevices">Detected Android device</label><select id="androidDevices"><option value="">Configure scrcpy in Setup</option></select><p class="hint">Enable USB debugging and authorize this PC.</p><div class="inline"><button id="refreshAndroid" class="secondary">Refresh</button><button id="startAndroid" class="primary">Open capture</button></div></div>
+   <button class="text-link" data-go="setup">Configure engines →</button></div>
+   <div class="panel quality-panel"><h2>Capture profile</h2><div class="profiles" id="profiles"><button data-profile="latency" class="profile selected"><strong>Competitive</strong><small>60 FPS · lower buffering</small></button><button data-profile="balanced" class="profile"><strong>Balanced</strong><small>60 FPS · higher detail</small></button><button data-profile="clarity" class="profile"><strong>High quality</strong><small>Up to 4K · 60 FPS</small></button><button data-profile="highRefresh" class="profile"><strong>High refresh</strong><small>Up to 120 FPS</small></button></div><p class="hint" id="profileHint">Android profile applies on next capture. Set iOS quality in the native engine.</p></div>
+  </div>
+ </div>
+ <div class="panel bottom-panel"><div><h2>OBS output</h2><p>Capture the detached native window, then add its application audio or your PC headphone output.</p></div><button class="secondary" data-go="audio">Run audio checks</button><button class="primary" data-link="obs">Get OBS</button></div>
+</section>
+<section id="audio" class="page" hidden>
+ <div class="audio-layout">
+ <div class="panel audio-panel"><h2>Audio routing</h2><p>Choose the route to validate with in-game voice chat enabled.</p>
+ <label for="routeMode">Test configuration</label><select id="routeMode"><option value="usb">iPhone · USB video + native audio</option><option value="hybrid">iPhone · USB video + Bluetooth audio</option><option value="wireless">iPhone · AirPlay</option><option value="android">Android · native capture</option></select>
+ <div class="route-diagram"><div><span class="route-icon">▣</span><strong>Phone</strong><small>Game + phone mic</small></div><div class="connector">→</div><div><span class="route-icon">▱</span><strong>PC</strong><small>Audio playback</small></div><div class="connector">→</div><div><span class="route-icon">◉</span><strong>OBS</strong><small>Video + audio</small></div></div>
+ <div class="note" id="routeNote">Use the phone mic in-game and PC headphones for monitoring. Verify teammate audio after turning the mic on.</div>
+ <label for="androidAudio">Android audio policy (next session)</label><select id="androidAudio"><option value="output">Forward device output</option><option value="playback">Playback capture (apps may opt out)</option><option value="off">Video only</option></select>
+ <div class="section-divider"></div><div class="panel-head"><div><h2>Bluetooth receiver</h2><p>Experimental Windows A2DP fallback</p></div><span class="tag" id="btState">IDLE</span></div>
+ <label for="btDevices">Paired audio source</label><select id="btDevices"><option value="">Refresh paired devices</option></select><div class="inline"><button id="refreshBT" class="secondary">Refresh</button><button id="connectBT" class="primary">Connect audio</button><button id="disconnectBT" class="secondary" disabled>Disconnect</button></div><p class="hint">Pair your phone in Windows first. In hybrid mode, disable duplicate native audio and confirm the phone mic remains available.</p>
+ </div>
+ <div class="panel check-panel"><div class="panel-head"><div><h2>BGMI voice-chat test</h2><p>Verify using a teammate and a short OBS recording.</p></div><span id="checkCount" class="tag">0 / 7</span></div>
+ <div class="test-items" id="checkItems"></div><div class="note" id="verdict">Not verified. Complete the checks on your physical device.</div><button class="primary full" id="saveReport">Export compatibility report</button><button class="text-link" id="resetReport">Reset checks</button></div>
+ </div>
+</section>
+<section id="setup" class="page" hidden><div class="setup-grid">
+ <div class="panel"><div class="panel-head"><div><h2>iPhone / iPad engine</h2><p>Mirract · USB + AirPlay · native Windows playback</p></div><span class="tag" id="iosEngineState">NOT CONNECTED</span></div><ol><li>Install Mirract v1.8.5 from the official release.</li><li>Plug in, unlock, trust the PC, and finish its driver setup.</li><li>On its About page click the version five times. Enable Automation API in Developer tools, Apply, and copy the key.</li></ol><div class="inline"><button data-link="ios" class="secondary">Download Mirract</button><button data-link="apiGuide" class="secondary">API guide</button></div><label for="iosPort">Local API port</label><input id="iosPort" type="number" min="1024" max="65535" value="17890"><label for="iosKey">Local API key (session only)</label><input type="password" id="iosKey" autocomplete="off" placeholder="Paste the key from Mirract"><button class="primary full" id="connectIOS">Connect local API</button><p class="hint">The key is held only in memory, not saved. ScreenMir connects exclusively to 127.0.0.1.</p></div>
+ <div class="panel"><div class="panel-head"><div><h2>Android engine</h2><p>scrcpy · USB / paired ADB network devices</p></div><span id="androidEngineState" class="tag">NOT CONFIGURED</span></div><ol><li>Download the official Windows x64 scrcpy ZIP and extract all of it.</li><li>Choose its scrcpy.exe below. Keep adb.exe beside it.</li><li>Enable USB debugging and approve the computer prompt on your phone.</li></ol><button class="secondary" data-link="android">Download scrcpy</button><label>Executable path</label><div class="path" id="scrcpyPath">No executable selected</div><button class="primary full" id="chooseScrcpy">Choose scrcpy.exe</button><p class="hint">Only the selected executables are launched, with fixed arguments and no shell. Android 11+ is required for normal audio forwarding.</p></div>
+ <div class="panel setup-wide"><h2>OBS configuration</h2><div class="three"><div><h3>1. Video</h3><p>Use Window Capture and select the independent Mirract window or ScreenMir Capture (scrcpy).</p></div><div><h3>2. Audio</h3><p>Use application audio capture for the native engine, or Desktop Audio for Bluetooth; avoid duplicate sources.</p></div><div><h3>3. Commentary</h3><p>Use an OBS microphone source separately. Keep the phone microphone available to the game.</p></div></div><button class="secondary" data-link="obs">Download OBS Studio</button><button class="secondary" data-go="audio">Audio compatibility test</button></div>
+ </div></section>
+ <footer><div id="notice" role="status" aria-live="polite">Ready to connect.</div><span>Media stays on your devices</span></footer>
+</main>
+<script src="renderer.js" defer></script></body></html>

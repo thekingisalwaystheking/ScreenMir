@@ -1,0 +1,8 @@
+node_modules/
+dist/
+native/**/bin/
+native/**/obj/
+native/**/publish/
+*.log
+.env
+.DS_Store
