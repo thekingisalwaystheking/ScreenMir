@@ -4,6 +4,14 @@
 
 ScreenMir is a new streaming workspace integrating proven open-source native mirroring engines rather than implementing a fragile video protocol from scratch. The app's original interface, device/session orchestration, Bluetooth audio bridge, capture presets and BGMI validation workflow are maintained here.
 
+## Workspace preview
+
+These screenshots show the actual renderer in disconnected development-preview mode, not captured gameplay.
+
+![ScreenMir Studio](docs/images/studio.webp)
+
+![Audio compatibility lab](docs/images/audio-lab.webp)
+
 ## Features and implementation status
 
 | Feature | Status in v0.1.0 |
@@ -23,7 +31,7 @@ ScreenMir is a new streaming workspace integrating proven open-source native mir
 
 ## Download
 
-For a successful GitHub Actions run, open **Actions → Windows build and verification → latest successful run → Artifacts → screenmir-windows-x64**. Extract the artifact ZIP. It contains the installer EXE, portable EXE, and SHA-256 checksums. Tagged builds publish a development pre-release in Releases. Until a build succeeds, there is no verified EXE.
+For a successful GitHub Actions run, open **Actions → Windows build and verification → latest successful run → Artifacts → screenmir-windows-x64**. Extract the artifact ZIP. It contains the installer EXE, portable EXE, and SHA-256 checksums. A successful main-branch build publishes an immutable versioned development pre-release in Releases (unless that version already exists). Until a build succeeds, there is no verified EXE.
 
 The executable is unsigned; SmartScreen may identify it as an unknown publisher. Do not bypass unexpected warnings or install unverified builds. Verify hashes against the build output. The app does not silently install drivers, request elevation, or change firewall rules.
 
@@ -55,7 +63,7 @@ Prerequisites on Windows: Node.js 24, .NET 8 SDK, Windows 10 build 19041 or newe
 
 Output: `dist/ScreenMir-Setup-0.1.0-x64.exe` and `dist/ScreenMir-Portable-0.1.0-x64.exe` after a successful build.
 
-To develop: publish the AudioBridge (see the build script), run `npm install`, then `npm start`. Run `npm test` and `npm run check` without installing dependencies; tests use Node's built-in test runner and mock the documented local iOS API and process lifecycle. Windows packaging and physical-device tests remain separate gates.
+To develop: publish the AudioBridge (see the build script), run `npm install`, then `npm start`. Run `npm test` and `npm run check` without installing dependencies; `npm run test:ui` uses Playwright Chromium after dependency installation; tests use Node's built-in test runner and mock the documented local iOS API and process lifecycle. The Windows build also runs `npm run test:desktop` to launch Electron and verify real IPC. Physical-device tests remain a separate gate.
 
 ## Architecture
 
