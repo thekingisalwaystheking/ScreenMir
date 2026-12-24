@@ -31,7 +31,7 @@ These screenshots show the actual renderer in disconnected development-preview m
 
 ## Download
 
-For a successful GitHub Actions run, open **Actions → Windows build and verification → latest successful run → Artifacts → screenmir-windows-x64**. Extract the artifact ZIP. It contains the installer EXE, portable EXE, and SHA-256 checksums. A successful main-branch build publishes an immutable versioned development pre-release in Releases (unless that version already exists). Until a build succeeds, there is no verified EXE.
+Open **Releases** for the persistent versioned installer, portable EXE and SHA-256 checksums. For a recent successful GitHub Actions run, **Actions → Windows build and verification → latest successful run → Artifacts → screenmir-windows-x64** also provides a short-lived ZIP. A successful main-branch build publishes an immutable versioned development pre-release (unless that version already exists). Future temporary artifacts are retained for only one day to minimize private-repository storage use. Until a build succeeds, there is no verified EXE.
 
 The executable is unsigned; SmartScreen may identify it as an unknown publisher. Do not bypass unexpected warnings or install unverified builds. Verify hashes against the build output. The app does not silently install drivers, request elevation, or change firewall rules.
 
