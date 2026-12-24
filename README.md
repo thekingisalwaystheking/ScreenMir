@@ -31,7 +31,9 @@ These screenshots show the actual renderer in disconnected development-preview m
 
 ## Download
 
-Open **Releases** for the persistent versioned installer, portable EXE and SHA-256 checksums. For a recent successful GitHub Actions run, **Actions → Windows build and verification → latest successful run → Artifacts → screenmir-windows-x64** also provides a short-lived ZIP. A successful main-branch build publishes an immutable versioned development pre-release (unless that version already exists). Future temporary artifacts are retained for only one day to minimize private-repository storage use. Until a build succeeds, there is no verified EXE.
+Open **Releases** for the persistent versioned installer, portable EXE and SHA-256 checksums. For a recent successful GitHub Actions run, **Actions → Windows build and verification → latest successful run → Artifacts → screenmir-windows-x64** also provides a short-lived ZIP. A successful main-branch build publishes an immutable versioned development pre-release (unless that version already exists). Future temporary artifacts are retained for only one day to minimize private-repository storage use.
+
+If the **release** job reports HTTP 403 while the **windows** job succeeds, the installer and portable EXE were still built and uploaded. Download the artifact from that run. GitHub is denying release creation; check the repository’s Actions workflow permissions and release/tag restrictions, then rerun only the failed release job. No rebuild is necessary. Until a build succeeds, there is no verified EXE.
 
 The executable is unsigned; SmartScreen may identify it as an unknown publisher. Do not bypass unexpected warnings or install unverified builds. Verify hashes against the build output. The app does not silently install drivers, request elevation, or change firewall rules.
 
