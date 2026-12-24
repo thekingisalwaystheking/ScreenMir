@@ -14,20 +14,20 @@ These screenshots show the actual renderer in disconnected development-preview m
 
 ## Features and implementation status
 
-| Feature | Status in v0.1.0 |
+| Feature | Status in v0.1.1 |
 |---|---|
 | iPhone/iPad USB and AirPlay | Adapter to official Mirract v1.8.5 local API; Windows/device testing pending |
 | Android USB and ADB-network mirroring | scrcpy adapter; Windows/device testing pending |
 | Game audio and PC headphone monitoring | Native engine playback; verify route with real phone |
 | BGMI in-game mic + team audio | Dedicated manual full-duplex compatibility checks; not a guaranteed result |
 | Hybrid USB video + Bluetooth audio | Windows AudioPlaybackConnection (A2DP) helper; hardware testing pending |
-| OBS output | Native detached capture window; OBS handles streaming independently |
+| OBS output | Native detached capture window and optional local video-only window preview; OBS handles streaming independently |
 | Android presets | 1920 / 2560 / 3840 maximum long-edge; 60/120 FPS caps; actual rate/size depend on device |
 | iOS capture settings | Configure in Mirract; API does not expose those options |
 | Snapshot | iOS on-demand PNG via native API; never a substitute for live video |
-| Virtual camera, native replay, integrated GPU texture preview | Planned, not advertised as implemented |
+| Virtual camera, native replay, direct GPU texture integration | Planned, not advertised as implemented |
 
-**Important:** ScreenMir is not a rebranded copy of any commercial product. It controls separately installed, credited open-source engines. Native mirroring still runs in their independent windows. The iOS API does not provide a stop-capture endpoint in v1.8.5; Detach only disconnects ScreenMir's monitoring. Stop capture in Mirract itself.
+**Important:** ScreenMir is not a rebranded copy of any commercial product. It controls separately installed, credited open-source engines. Native mirroring still runs in their independent windows. Optionally select that window to see a local live monitor in ScreenMir; this adds no cloud traffic but may cost additional GPU/CPU resources. The iOS API does not provide a stop-capture endpoint in v1.8.5; Detach only disconnects ScreenMir's monitoring. Stop capture in Mirract itself.
 
 ## Download
 
@@ -41,7 +41,7 @@ The executable is unsigned; SmartScreen may identify it as an unknown publisher.
 2. Plug in an unlocked iPhone/iPad; select Trust This Computer and follow Mirract's own driver setup and device binding. Do not replace Apple's parent USB driver manually.
 3. In Mirract, click the About version label five times to open Developer tools. Enable Automation API, apply port (default 17890), and copy its key. ScreenMir holds the key in memory only and makes requests exclusively to 127.0.0.1. Open ScreenMir → Setup, enter the port/key, and Connect local API. Select device in Studio and Open capture to open a detached native preview.
 4. For Android, use the official [scrcpy Windows ZIP](https://github.com/Genymobile/scrcpy/releases). Extract all files, enable USB debugging on your Android, authorize the PC, then select scrcpy.exe under Setup and refresh. Audio forwarding requires compatible Android/OS and app behavior.
-5. Install [OBS Studio](https://obsproject.com/download). Use Window Capture on the detached native window. For USB/native audio, select the engine executable as an application audio source, or desktop audio as appropriate. For Bluetooth, capture the playback device through Desktop Audio and avoid duplicate engine audio. Use an independent PC mic for OBS commentary unless a phone microphone route has been explicitly verified.
+5. Install [OBS Studio](https://obsproject.com/download). Use Window Capture on the detached native window (not the ScreenMir monitoring window). For USB/native audio, select the engine executable as an application audio source, or desktop audio as appropriate. For Bluetooth, capture the playback device through Desktop Audio and avoid duplicate engine audio. Use an independent PC mic for OBS commentary unless a phone microphone route has been explicitly verified.
 
 ## BGMI voice-chat validation
 
@@ -61,7 +61,7 @@ Prerequisites on Windows: Node.js 24, .NET 8 SDK, Windows 10 build 19041 or newe
 ./scripts/build-windows.ps1
 ```
 
-Output: `dist/ScreenMir-Setup-0.1.0-x64.exe` and `dist/ScreenMir-Portable-0.1.0-x64.exe` after a successful build.
+Output: `dist/ScreenMir-Setup-0.1.1-x64.exe` and `dist/ScreenMir-Portable-0.1.1-x64.exe` after a successful build.
 
 To develop: publish the AudioBridge (see the build script), run `npm install`, then `npm start`. Run `npm test` and `npm run check` without installing dependencies; `npm run test:ui` uses Playwright Chromium after dependency installation; tests use Node's built-in test runner and mock the documented local iOS API and process lifecycle. The Windows build also runs `npm run test:desktop` to launch Electron and verify real IPC. Physical-device tests remain a separate gate.
 

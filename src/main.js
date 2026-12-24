@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,ipcMain,dialog,shell}=require('electron');
+const {app,BrowserWindow,ipcMain,dialog,shell,desktopCapturer}=require('electron');
 const path=require('node:path');
 const fs=require('node:fs/promises');
 const {IOSClient}=require('./core/ios');
@@ -15,7 +15,9 @@ const urls={
   apiGuide:'https://github.com/RayrenSX/iPhoneMirror/blob/main/docs/api/README.md'
 };
 let window,ios,iosSelected,iosPoll,android,bluetooth,settings,settingsFile;
-let pending=false, scanning=false;
+let pending=false, scanning=false, previewArm=null, previewSources=new Map();
+const captureActive=()=>state.iosState==='running'||state.androidState==='running';
+const armValid=()=>captureActive()&&previewArm&&previewArm.until>Date.now();
 const state={iosConnected:false,iosDevices:[],iosState:'idle',geometry:null,androidDevices:[],androidState:'idle',metrics:{fps:null,resolution:null},bluetoothDevices:[],bluetoothState:'idle',bluetoothRoute:null,notice:'Ready to connect.',profiles:PROFILES};
 const snapshot=()=>({...state,settings:{...settings}});
 function publish(){if(window&&!window.isDestroyed())window.webContents.send('state',snapshot());}
@@ -41,7 +43,15 @@ function createWindow(){
   window=new BrowserWindow({width:1390,height:910,minWidth:900,minHeight:650,backgroundColor:'#0c1119',title:'ScreenMir Studio',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true}});
   window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   window.webContents.on('will-navigate',e=>e.preventDefault());
-  window.webContents.session.setPermissionRequestHandler((_w,_p,cb)=>cb(false));
+  const desktopSession=window.webContents.session;
+  desktopSession.setPermissionRequestHandler((wc,permission,cb)=>cb(wc===window?.webContents&&permission==='display-capture'&&!!armValid()));
+  desktopSession.setDisplayMediaRequestHandler((request,callback)=>{
+    const grant=previewArm;previewArm=null;
+    const sameFrame=window&&!window.isDestroyed()&&request.frame?.routingId===window.webContents.mainFrame.routingId&&request.frame?.processId===window.webContents.mainFrame.processId;
+    if(!grant||grant.until<Date.now()||!captureActive()||!sameFrame||!request.userGesture||!request.videoRequested||request.audioRequested){callback(null);return;}
+    // One-time grant of a previously chosen window only. Never capture displays or audio.
+    callback({video:grant.source});
+  });
   window.loadFile(path.join(__dirname,'ui','index.html'));
   window.on('closed',()=>{window=null;});
 }
@@ -62,6 +72,18 @@ app.whenReady().then(async()=>{
   bluetooth.on('route',s=>{state.bluetoothRoute=s;publish();});
   bluetooth.on('warning',notice);
   route('state:get',()=>snapshot());
+  route('preview:list',()=>operation(async()=>{
+    if(!captureActive())throw new Error('Start native phone capture before choosing a preview window.');
+    const sources=await desktopCapturer.getSources({types:['window'],thumbnailSize:{width:0,height:0},fetchWindowIcons:false});
+    previewSources.clear();previewArm=null;
+    for(const source of sources){if(source.id.startsWith('window:')&&source.name!=='ScreenMir Studio')previewSources.set(source.id,source);}
+    return [...previewSources.values()].map(source=>({id:source.id,name:source.name}));
+  }));
+  route('preview:arm',id=>{
+    ensureIdle();
+    if(!captureActive()||!previewSources.has(id))throw new Error('Refresh and choose the actual native capture window.');
+    previewArm={source:previewSources.get(id),until:Date.now()+5000};return true;
+  });
   route('settings:update',async(changes)=>{
     if(!changes||typeof changes!=='object')throw new Error('Invalid settings.');
     if(Object.hasOwn(changes,'preset')&&Object.hasOwn(PROFILES,changes.preset))settings.preset=changes.preset;
@@ -91,13 +113,13 @@ app.whenReady().then(async()=>{
     try{const live=await ios.start(id);iosSelected=id;state.iosState='running';state.geometry=live.geometry||null;notice('Native iOS preview is open. Add that window in OBS.');return live;}catch(e){state.iosState='error';throw e;}
   }));
   route('ios:snapshot',()=>operation(async()=>{if(!ios||!iosSelected||state.iosState!=='running')throw new Error('Open an active iOS capture first.');return ios.screenshot(iosSelected);}));
-  route('ios:detach',()=>{ensureIdle();iosSelected=null;state.iosState='idle';state.geometry=null;notice('Detached from ScreenMir only. Stop mirroring in the Mirract native window when finished.');});
+  route('ios:detach',()=>{ensureIdle();previewArm=null;iosSelected=null;state.iosState='idle';state.geometry=null;notice('Detached from ScreenMir only. Stop mirroring in the Mirract native window when finished.');});
   route('android:list',()=>operation(async()=>{state.androidDevices=await android.list(settings.scrcpyPath);return state.androidDevices;}));
   route('android:start',id=>operation(async()=>{
     if(iosSelected)throw new Error('Detach the iOS session before opening Android.');
     await android.start(settings.scrcpyPath,{serial:id,preset:settings.preset,audio:settings.audio});notice('Android capture is starting. Wait for native frame confirmation.');
   }));
-  route('android:stop',()=>{ensureIdle();android.stop();});
+  route('android:stop',()=>{ensureIdle();previewArm=null;android.stop();});
   route('bluetooth:list',()=>operation(async()=>{state.bluetoothDevices=await bluetooth.list();return state.bluetoothDevices;}));
   route('bluetooth:connect',id=>operation(async()=>{if(!state.bluetoothDevices.some(d=>d.id===id))throw new Error('Refresh and select a paired device.');await bluetooth.connect(id);notice('Opening Bluetooth audio receiver.');}));
   route('bluetooth:disconnect',()=>{ensureIdle();bluetooth.disconnect();});

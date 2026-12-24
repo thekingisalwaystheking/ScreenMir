@@ -4,7 +4,8 @@ const $=id=>document.getElementById(id);
 const txt=(id,value)=>{$(id).textContent=value;};
 const api=window.screenmir;
 const initial={settings:{preset:'latency',audio:'output',iosPort:17890,theme:'dark',scrcpyPath:''},iosConnected:false,iosDevices:[],iosState:'idle',geometry:null,androidDevices:[],androidState:'idle',metrics:{},bluetoothDevices:[],bluetoothState:'idle',notice:'Ready to connect.'};
-let state=initial,platform='ios',busy=false,snapshotData=null,activePage='studio';
+let state=initial,platform='ios',busy=false,snapshotData=null,activePage='studio',liveStream=null,previewPending=false;
+function stopLive(){if(liveStream){for(const track of liveStream.getTracks())track.stop();liveStream=null;}$('liveVideo').srcObject=null;}
 const checks=[['game','Game audio through PC headphones'],['mic','Teammate hears phone microphone'],['team','Teammate audio still audible with mic on'],['obs','OBS recording has game + team audio'],['commentary','OBS recording has your commentary'],['echo','No duplicate sound or echo'],['sync','Audio and video stay synchronized']];
 const choices={};
 function list(id,items,placeholder){
@@ -27,6 +28,12 @@ function render(s=state){
   const otherActive=platform==='ios'?['starting','running','stopping'].includes(state.androidState):['starting','running'].includes(state.iosState);
   const active=['starting','running','stopping'].includes(capture);
   const running=capture==='running';
+  if(!running&&liveStream)stopLive();
+  const live=running&&!!liveStream;
+  $('liveVideo').hidden=!live;
+  $('listPreview').disabled=busy||previewPending||!running;
+  $('startPreview').disabled=busy||previewPending||!running||!$('previewWindows').value;
+  $('endPreview').hidden=!live;
   const anyRunning=state.iosState==='running'||state.androidState==='running';
   txt('topText',anyRunning?'Capture active':state.iosConnected?'Engine connected':'Not connected');
   $('topStatus').querySelector('.dot').classList.toggle('idle',!anyRunning);
@@ -35,9 +42,9 @@ function render(s=state){
   txt('resMetric',platform==='ios'?(state.geometry?.width&&state.geometry?.height?state.geometry.width+' × '+state.geometry.height:'—'):(state.metrics?.resolution||'—'));
   txt('fpsMetric',platform==='android'&&Number.isFinite(state.metrics?.fps)?state.metrics.fps.toFixed(0):'—');
   txt('previewTitle',running?'Native capture window open':capture==='starting'?'Connecting…':capture==='disconnected'?'Connection interrupted':'Connect your device');
-  txt('previewCopy',running?'Use the separate native window in OBS for real-time video.':capture==='starting'?'Wait for the native engine to confirm capture.':capture==='disconnected'?'Reconnect the engine or check your cable.':'Choose iPhone or Android, then open a clean native capture window.');
-  const showSnapshot=platform==='ios'&&running&&!!snapshotData;
-  $('snapshot').hidden=!showSnapshot;$('snapshotLabel').hidden=!showSnapshot;$('emptyPreview').hidden=showSnapshot;
+  txt('previewCopy',running?'Choose its native window for an optional local live monitor, or capture directly in OBS.':capture==='starting'?'Wait for the native engine to confirm capture.':capture==='disconnected'?'Reconnect the engine or check your cable.':'Choose iPhone or Android, then open a clean native capture window.');
+  const showSnapshot=platform==='ios'&&running&&!!snapshotData&&!live;
+  $('snapshot').hidden=!showSnapshot;$('snapshotLabel').hidden=!showSnapshot;$('emptyPreview').hidden=showSnapshot||live;
   if(!showSnapshot) $('snapshot').removeAttribute('src');else $('snapshot').src=snapshotData;
   if(!running||platform==='android')snapshotData=null;
   list('iosDevices',state.iosDevices||[],state.iosConnected?'Choose iOS source':'Connect engine in Setup');
@@ -97,7 +104,7 @@ document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>page(b.dataset
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>page(b.dataset.go));
 document.querySelectorAll('[data-link]').forEach(b=>b.onclick=()=>invoke('openLink',b.dataset.link));
 document.querySelectorAll('[data-platform]').forEach(b=>b.onclick=()=>{
-  platform=b.dataset.platform;document.querySelectorAll('[data-platform]').forEach(n=>n.classList.toggle('selected',n===b));$('iosControls').hidden=platform!=='ios';$('androidControls').hidden=platform!=='android';render();
+  stopLive();platform=b.dataset.platform;document.querySelectorAll('[data-platform]').forEach(n=>n.classList.toggle('selected',n===b));$('iosControls').hidden=platform!=='ios';$('androidControls').hidden=platform!=='android';render();
 });
 document.querySelectorAll('[data-profile]').forEach(b=>b.onclick=()=>invoke('updateSettings',{preset:b.dataset.profile}));
 $('theme').onclick=()=>invoke('updateSettings',{theme:state.settings.theme==='dark'?'light':'dark'});
@@ -107,8 +114,30 @@ $('refreshIOS').onclick=()=>invoke('listIOS');
 $('refreshAndroid').onclick=()=>invoke('listAndroid');
 $('startIOS').onclick=()=>invoke('startIOS',$('iosDevices').value);
 $('startAndroid').onclick=()=>invoke('startAndroid',$('androidDevices').value);
-$('stopBtn').onclick=()=>invoke(platform==='ios'?'detachIOS':'stopAndroid');
-$('snapshotBtn').onclick=async()=>{const result=await invoke('snapshotIOS');if(typeof result==='string'&&result.startsWith('data:image/png;base64,')){snapshotData=result;render();}};
+$('stopBtn').onclick=()=>{stopLive();return invoke(platform==='ios'?'detachIOS':'stopAndroid');};
+$('snapshotBtn').onclick=async()=>{stopLive();const result=await invoke('snapshotIOS');if(typeof result==='string'&&result.startsWith('data:image/png;base64,')){snapshotData=result;render();}};
+$('listPreview').onclick=async()=>{
+ const windows=await invoke('listPreviewWindows');
+ if(Array.isArray(windows)){list('previewWindows',windows,'Select the native phone window');$('previewWindows').hidden=false;$('startPreview').hidden=false;render();}
+};
+$('previewWindows').onchange=()=>render();
+$('startPreview').onclick=async()=>{
+ if(previewPending||!api)return;
+ previewPending=true;stopLive();render();
+ try{
+  const granted=await api.armPreview($('previewWindows').value);
+  if(!granted.ok)throw new Error(granted.error);
+  // The user has explicitly chosen and requested a single local window.
+  const stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:60,max:60}},audio:false});
+  if((platform==='ios'?state.iosState:state.androidState)!=='running'){stream.getTracks().forEach(t=>t.stop());throw new Error('Capture stopped before the preview opened.');}
+  liveStream=stream;$('liveVideo').srcObject=stream;await $('liveVideo').play();
+  stream.getVideoTracks()[0]?.addEventListener('ended',()=>{stopLive();render();},{once:true});
+  state={...state,notice:'Local monitor active. For lowest latency, use the native capture window in OBS.'};
+ }catch(e){stopLive();state={...state,notice:'Could not open the selected window preview. '+e.message};}
+ finally{previewPending=false;render();}
+};
+$('endPreview').onclick=()=>{stopLive();render();};
+window.addEventListener('beforeunload',stopLive);
 $('refreshBT').onclick=()=>invoke('listBluetooth');
 $('connectBT').onclick=()=>invoke('connectBluetooth',$('btDevices').value);
 $('disconnectBT').onclick=()=>invoke('disconnectBluetooth');
