@@ -9,6 +9,7 @@ if ((git -C $up rev-parse HEAD).Trim() -ne $expected) { throw 'Capture source re
 function Checked { param([scriptblock]$Command) & $Command; if ($LASTEXITCODE -ne 0) { throw "Native build command failed: $Command" } }
 function ReplaceExact([string]$File,[string]$Old,[string]$New) {
   $value = [IO.File]::ReadAllText($File)
+  if (!$value.Contains($Old) -and [regex]::Matches($value,[regex]::Escape($New)).Count -eq 1) { return }
   if ([regex]::Matches($value,[regex]::Escape($Old)).Count -ne 1) { throw "Patch anchor mismatch: $File" }
   [IO.File]::WriteAllText($File,$value.Replace($Old,$New),[Text.UTF8Encoding]::new($false))
 }
@@ -52,8 +53,9 @@ Copy-Item (Join-Path $root 'NOTICE.md') (Join-Path $licenses 'ScreenMir-NOTICE.m
 Copy-Item $PSCommandPath (Join-Path $licenses 'build-integrated-capture.ps1')
 Set-Content (Join-Path $licenses 'source-revision.txt') "https://github.com/RayrenSX/iPhoneMirror/tree/$expected"
 $android = Join-Path $root 'native/android'
-$zip = Join-Path $env:RUNNER_TEMP 'screenmir-android-v5.2.zip'
-$unpack = Join-Path $env:RUNNER_TEMP 'screenmir-android-v5.2'
+$temp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
+$zip = Join-Path $temp 'screenmir-android-v5.2.zip'
+$unpack = Join-Path $temp 'screenmir-android-v5.2'
 Invoke-WebRequest -Uri 'https://github.com/Genymobile/scrcpy/releases/download/v5.2/scrcpy-win64-v5.2.zip' -OutFile $zip
 if ((Get-Item $zip).Length -ne 11573683 -or (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne 'f5f70ed1f7fa09577f1b6d79743623bfd52f325c5e4d3c37eec6771d8234e0fa') { throw 'Android package hash verification failed' }
 Expand-Archive -LiteralPath $zip -DestinationPath $unpack -Force

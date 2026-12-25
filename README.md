@@ -133,17 +133,17 @@ Export measurements locally and use the same method for comparable tests. See [h
 3. Accept **Trust This Computer** if iOS asks. A media/photos permission prompt alone does not establish device trust. No iPhone app, configuration profile or Developer Mode is required for ordinary USB video mirroring. If Windows lacks compatible drivers, open **Setup → ScreenMir driver setup**, select the detected iPhone and click **Install recommended drivers**. Approve Windows prompts. Replug or restart only when requested.
 4. Once the device is ready, click **Open capture** and select the native preview in OBS. Native-only mode avoids a second capture hop. Both Apple USB support and the capture filter must report ready. The integrated driver panel uses the headless driver component, and the preview is owned by ScreenMir. A QuickTime handshake error -2104 triggers at most one alternate-protocol attempt only after successful USB teardown and confirmation that the same phone is still trusted. If capture fails, Studio shows the actual available error code and pauses automatic checks. Close any previous native preview, reconnect the unlocked phone, refresh, then retry. If Trust prompts keep appearing, close ScreenMir and any previously installed mirroring software, unplug, and restart Windows before trying again. Do not reinstall healthy drivers repeatedly.
 
-If the phone is not detected, try another data-capable cable or USB port and check [Apple Devices on Windows](https://support.apple.com/en-in/108643). Advanced recovery is available in Setup. Physical iPhone testing is still required.
+If the phone is not detected, try another data-capable cable or USB port and check [Apple Devices on Windows](https://support.apple.com/en-in/108643). Use the selected-device repair action in Setup if necessary. Physical iPhone testing is still required.
 
 ### 2. iPhone or iPad (Wi-Fi)
 
-1. Prepare iPhone capture via the Connect iPhone button; if necessary use advanced recovery to configure the native AirPlay receiver.
+1. Choose iPhone in Studio and select Enable Wi-Fi receiver.
 2. Connect the Windows PC and phone to the same reachable local network. In iOS Control Center, tap **Screen Mirroring**, then select **ScreenMir** after selecting Enable Wi-Fi receiver in Studio.
 3. Refresh the device list in ScreenMir and open the available capture. Check that the local-network receiver is enabled and both devices share the same network.
 
 ### 3. Android (USB or wireless ADB)
 
-1. Open **Setup → Prepare Android capture** (official package, about 12 MB), or extract the [official Windows scrcpy ZIP](https://github.com/Genymobile/scrcpy/releases/tag/v5.2) and choose `scrcpy.exe` with `adb.exe` beside it.
+1. Open ScreenMir. The Android components are already included in the complete Windows release.
 2. On your Android phone, enable Developer options and USB debugging. For USB, plug in the device and approve the authorization prompt. For Wi-Fi, first set up an authorized wireless ADB connection using the [official scrcpy connection guide](https://github.com/Genymobile/scrcpy/blob/v5.2/doc/connection.md).
 3. In Studio, choose Android, refresh the device list, select the authorized device, select a preset/audio policy, and open capture.
 
@@ -191,7 +191,7 @@ flowchart LR
     I -. Experimental Bluetooth audio .-> B[AudioBridge]
     B --> P
     P --> O
-    E[ScreenMir control plane] -. Local API .-> M
+    E[ScreenMir control plane] -. Private IPC .-> M
     E -. Managed process .-> S
     E -. Meter and Bluetooth .-> B
     W -. Optional local preview .-> E
@@ -200,17 +200,17 @@ flowchart LR
 | Layer | Implementation |
 | :--- | :--- |
 | Studio | Electron, original HTML/CSS/JavaScript renderer, dark/light themes |
-| Control plane | Validated local IPC, process supervision, explicit device selection, verified engine downloads |
+| Control plane | Validated local IPC, process supervision, explicit device selection, pinned build-time components |
 | Native iOS | Pinned native C++ capture library, private stdio IPC |
 | Native Android | scrcpy 5.2, ADB, H.264 capture presets |
 | Windows audio | .NET 8 AudioBridge, Windows AudioPlaybackConnection, NAudio WASAPI peak metering |
 | Distribution | Electron Builder, Windows installer and portable EXE, GitHub Actions, SHA-256 hashes |
 
-For details see [architecture](docs/ARCHITECTURE.md), [security policy](SECURITY.md) and [third-party notices](NOTICE.md). ScreenMir never silently installs privileged drivers, changes firewall settings or persists the local API key. The native capture process communicates over inherited private standard-I/O pipes, not a local HTTP service. The audio meter reads peak levels only; it does not record or send audio.
+For known device issues and regression scenarios see [USB compatibility triage](docs/USB-COMPATIBILITY.md). For details see [architecture](docs/ARCHITECTURE.md), [security policy](SECURITY.md) and [third-party notices](NOTICE.md). ScreenMir never silently installs privileged drivers, changes firewall settings or bypasses phone trust. The native capture process communicates over inherited private standard-I/O pipes, not a local HTTP service. The audio meter reads peak levels only; it does not record or send audio.
 
 ## Development and verification
 
-Windows prerequisites: Node.js 24, .NET 8 SDK, Windows 10 build 19041 or newer, internet for dependency restore.
+Windows prerequisites: Node.js 24, .NET 8 and 10 SDKs, CMake 3.25+, Visual Studio C++ x64 toolchain, Windows 10 build 19041 or newer, internet for dependency restore. See the Windows workflow and integrated build script for pinned native compilation.
 
 ```powershell
 ./scripts/build-windows.ps1
