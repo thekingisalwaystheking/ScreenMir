@@ -1,82 +1,225 @@
+<div align="center">
+
+<img src="assets/icon.png" alt="ScreenMir logo" width="96" />
+
 # ScreenMir Studio
 
-**Free, local-first mobile-game streaming for Windows.** No account, cloud relay, watermark, subscription or paid quality cap. Windows 10 2004+ / Windows 11 x64. Development release; hardware compatibility is not yet certified.
+**Your phone. Your stream. No watermark.**
 
-ScreenMir is a new streaming workspace integrating proven open-source native mirroring engines rather than implementing a fragile video protocol from scratch. The app's original interface, device/session orchestration, Bluetooth audio bridge, capture presets and BGMI validation workflow are maintained here.
+A free, local-first Windows workspace for bringing iPhone and Android gameplay to your PC and OBS.
 
-## Workspace preview
+[**Download ScreenMir v0.2.0**](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.2.0) · [Quick start](#quick-start) · [Compatibility](#connection-and-feature-compatibility) · [Contribute](CONTRIBUTING.md)
 
-These screenshots show the actual renderer in disconnected development-preview mode, not captured gameplay.
+Windows 10 2004+ / Windows 11 · x64 · GPL-3.0-only · Development prerelease
 
-![ScreenMir Studio](docs/images/studio.webp)
+[![ScreenMir Studio capture workspace in its disconnected state](docs/images/studio.webp)](docs/images/studio.webp)
 
-![Audio compatibility lab](docs/images/audio-lab.webp)
+</div>
 
-## Features and implementation status
-
-| Feature | Status in v0.2.0 |
-|---|---|
-| iPhone/iPad USB and AirPlay | Adapter to official Mirract v1.8.5 local API; Windows/device testing pending |
-| Android USB and ADB-network mirroring | scrcpy adapter; Windows/device testing pending |
-| Game audio and PC headphone monitoring | Native engine playback and live Windows WASAPI endpoint/session peak meter; verify route with real phone |
-| Verified engine installation | Download pinned official releases inside Setup, SHA-256 check, safe local extraction |
-| Session recovery | Automatic device discovery, native process readiness deadlines and disconnect state |
-| BGMI in-game mic + team audio | Dedicated manual full-duplex compatibility checks; not a guaranteed result |
-| Hybrid USB video + Bluetooth audio | Windows AudioPlaybackConnection (A2DP) helper; hardware testing pending |
-| OBS output | Native detached capture window and optional local video-only window preview; OBS handles streaming independently |
-| Android presets | 1920 / 2560 / 3840 maximum long-edge; 60/120 FPS caps; actual rate/size depend on device |
-| iOS capture settings | Configure in Mirract; API does not expose those options |
-| Snapshot | iOS on-demand PNG via native API; never a substitute for live video |
-| Virtual camera, native replay, direct GPU texture integration | Planned, not advertised as implemented |
-
-**Important:** ScreenMir is not a rebranded copy of any commercial product. It controls separately installed, credited open-source engines. Native mirroring still runs in their independent windows. Optionally select that window to see a local live monitor in ScreenMir; this adds no cloud traffic but may cost additional GPU/CPU resources. The iOS API does not provide a stop-capture endpoint in v1.8.5; Detach only disconnects ScreenMir's monitoring. Stop capture in Mirract itself.
+> **Development release:** The Windows executables, desktop IPC, core logic, renderer, archive extraction and audio-meter output passed automated verification. Physical phone capture, latency, audio quality and BGMI voice chat are still awaiting hardware validation. No account, subscription, paid quality cap or cloud media relay is required by ScreenMir.
 
 ## Download
 
-Open **Releases** for the persistent versioned installer, portable EXE and SHA-256 checksums. For a recent successful GitHub Actions run, **Actions → Windows build and verification → latest successful run → Artifacts → screenmir-windows-x64** also provides a short-lived ZIP. The main-branch workflow attempts to publish a versioned development pre-release (unless that version already exists). Temporary build artifacts are retained for seven days; private repositories are subject to GitHub Actions usage limits.
+| Windows x64 | File | Size |
+| :--- | :--- | ---: |
+| **Installer** — recommended | [ScreenMir-Setup-0.2.0-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.2.0/ScreenMir-Setup-0.2.0-x64.exe) | 151 MB |
+| **Portable** — launch without installing ScreenMir | [ScreenMir-Portable-0.2.0-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.2.0/ScreenMir-Portable-0.2.0-x64.exe) | 138 MB |
+| **Verification** | [SHA256SUMS.txt](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.2.0/SHA256SUMS.txt) | — |
 
-If the **release** job reports HTTP 403 while the **windows** job succeeds, the installer and portable EXE were still built and uploaded. Download the artifact from that run. GitHub is denying release creation; check the repository’s Actions workflow permissions and release/tag restrictions, then rerun only the failed release job. No rebuild is necessary. Until a build succeeds, there is no verified EXE.
+[Release notes](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.2.0) · [Verified Windows build](https://github.com/thekingisalwaystheking/ScreenMir/actions/runs/51714203112)
 
-The executable is unsigned; SmartScreen may identify it as an unknown publisher. Do not bypass unexpected warnings or install unverified builds. Verify hashes against the build output. The app does not silently install drivers, request elevation, or change firewall rules.
+Both downloads use the same application source. The portable executable still needs the native mirroring engines and any device drivers required by those engines. ScreenMir can download the official pinned engine ZIPs on request and verify them before extracting them locally.
 
-## Windows setup
+The EXEs are currently unsigned. Windows may identify them as an unknown publisher. Verify the published hashes, do not bypass unexplained security warnings, and only install software from sources you trust. Example checksum verification:
 
-1. In ScreenMir Setup choose Install Mirract 1.8.5 (official 319 MB portable package, SHA-256 checked), or manually download [Mirract v1.8.5](https://github.com/RayrenSX/iPhoneMirror/releases/tag/v1.8.5) from its official GitHub release. Install it or extract its entire portable directory; select iPhoneMirror.exe and launch it through ScreenMir.
-2. Plug in an unlocked iPhone/iPad; select Trust This Computer and follow Mirract's own driver setup and device binding. Do not replace Apple's parent USB driver manually.
-3. In Mirract, click the About version label five times to open Developer tools. Enable Automation API, apply port (default 17890), and copy its key. ScreenMir holds the key in memory only and makes requests exclusively to 127.0.0.1. Open ScreenMir → Setup, enter the port/key, and Connect local API. Select device in Studio and Open capture to open a detached native preview.
-4. For Android, select Install scrcpy 5.2 in Setup, or use the official [scrcpy Windows ZIP](https://github.com/Genymobile/scrcpy/releases). Extract all files, enable USB debugging on your Android, authorize the PC, then select scrcpy.exe under Setup if using a manual installation and refresh. Audio forwarding requires compatible Android/OS and app behavior.
-5. Install [OBS Studio](https://obsproject.com/download). Use Window Capture on the detached native window (not the ScreenMir monitoring window). For USB/native audio, select the engine executable as an application audio source, or desktop audio as appropriate. For Bluetooth, capture the playback device through Desktop Audio and avoid duplicate engine audio. Use an independent PC mic for OBS commentary unless a phone microphone route has been explicitly verified.
+```powershell
+Get-FileHash .\ScreenMir-Setup-0.2.0-x64.exe -Algorithm SHA256
+```
 
-## BGMI voice-chat validation
+## Designed for mobile creators
 
-The issue we are investigating is game and teammate sound falling out of the mirrored output when activating the phone's in-game microphone. USB video alone does not guarantee the iOS audio route. On Windows in Audio Lab:
+- **Capture workspace:** discover devices, start a selected native capture window, see confirmed capture state, and optionally monitor that window locally.
+- **Android quality presets:** select competitive, balanced, high-quality or high-refresh capture with H.264 video and configurable audio forwarding.
+- **Audio lab:** monitor actual default Windows output levels and identifiable native engine sessions, connect an experimental Bluetooth audio receiver, and record compatibility results.
+- **Verified engine setup:** choose an installed executable or download the official pinned release with size and SHA-256 validation, safe extraction, and progress feedback.
+- **OBS-ready workflow:** share the clean native window alongside application or desktop audio; stream/record independently using OBS.
+- **Local by design:** no ScreenMir account, advertising, telemetry service, watermark or subscription. Internet is needed for downloads and optional online streaming through external services.
 
-- Start the live playback meter in Audio Lab. It reports numbers from the Windows default multimedia output and matching native application audio sessions (if exposed). A nonzero meter is not proof that voice chat works.
-- USB first. Wear headphones attached to the PC, speak to a teammate through the phone mic, then confirm that their audio and game audio remain in your PC headphones and the OBS recording.
-- Hybrid fallback: pair the phone in Windows Bluetooth Settings, then open the experimental Bluetooth receiver with the paired source. The bridge uses Microsoft's Windows A2DP sink API. Select the actual audio output route on the phone and disable duplicate native mirroring audio when necessary; Bluetooth adds latency and must be measured. It is not a full-duplex microphone transport and does not promise game voice chat compatibility.
-- Run each of the seven independent checks. Export a JSON report with no private device IDs, credentials or screenshots.
+### A closer look
 
-See [hardware test plan](docs/HARDWARE-TESTS.md). Never expect screen mirroring to bypass protected video or app audio restrictions.
+All four images are screenshots of the **released v0.2.0 renderer** in its disconnected state. They are UI previews, not fabricated gameplay, achieved resolutions or measured performance.
 
-## Build and development
+| Audio lab | Engine setup |
+| :---: | :---: |
+| [![Audio lab with live playback meter and seven voice-chat compatibility checks](docs/images/audio-lab.webp)](docs/images/audio-lab.webp) | [![Setup with verified iPhone and Android engine installation options](docs/images/setup.webp)](docs/images/setup.webp) |
+| Inspect audio routing and validate voice chat | Install and configure native mirroring engines |
 
-Prerequisites on Windows: Node.js 24, .NET 8 SDK, Windows 10 build 19041 or newer, internet for dependency restore.
+<details>
+<summary><strong>Light theme</strong> — view the alternate workspace appearance</summary>
+
+[![Light theme capture workspace](docs/images/light.webp)](docs/images/light.webp)
+
+</details>
+
+## Connection and feature compatibility
+
+**Integrated** means the connection or feature has been implemented in software through an adapter or helper. It does **not** mean it has passed physical-device testing. **External** means set up or control it using the native engine or OBS. **Experimental** means results depend on the Windows adapter, OS, phone and application.
+
+| Capability | iPhone / iPad | Android |
+| :--- | :--- | :--- |
+| USB video mirroring | Integrated via Mirract | Integrated via scrcpy / ADB |
+| Local Wi-Fi video mirroring | Integrated via Mirract AirPlay; start on phone | Integrated via an already-connected wireless ADB device; pair/connect externally |
+| Game/system audio on PC | Native engine playback; phone/app restrictions apply | Native audio forwarding on compatible devices (Android 11+) |
+| Bluetooth video mirroring | Not supported | Not supported |
+| Bluetooth audio receiver | Experimental Windows A2DP sink | Experimental Windows A2DP sink |
+| Phone microphone for in-game teammates | Hardware validation required | Hardware validation required |
+| OBS game/teammate audio with in-game mic enabled | Hardware validation required | Hardware validation required |
+| Own voice in OBS | Independent PC microphone recommended | Independent PC microphone recommended |
+| Resolution and FPS control | Configure in Mirract; engine-dependent | Four presets in ScreenMir |
+| Output audio peak monitoring | Integrated Windows helper | Integrated Windows helper |
+| Recording / livestream publishing | External OBS | External OBS |
+
+ScreenMir orchestrates **separate open-source native engines**. Mirract handles iOS USB/AirPlay and audio; scrcpy handles Android video and audio. Their actual native preview window is the preferred OBS capture source. ScreenMir can display a local video-only monitor of a selected window, which may add GPU/CPU overhead. It does not implement a proprietary iOS media protocol, a Bluetooth video codec or its own live-streaming encoder.
+
+## Capture quality
+
+ScreenMir sets the following **Android capture limits** using scrcpy 5.2. The maximum size is the long edge, not a forced aspect ratio or guaranteed 3840×2160 output.
+
+| Profile | Maximum long edge | FPS cap | H.264 video bitrate | Requested audio buffer |
+| :--- | ---: | ---: | ---: | ---: |
+| Competitive | 1920 px | 60 | 8 Mbps | 40 ms |
+| Balanced | 2560 px | 60 | 16 Mbps | 60 ms |
+| High quality | 3840 px | 60 | 28 Mbps | 80 ms |
+| High refresh | 2560 px | 120 | 20 Mbps | 50 ms |
+
+The source display, hardware encoder, cable/network, device temperature, game frame rate and decoder determine actual size, FPS and latency. No benchmark numbers are claimed.
+
+- **Android:** choose a preset before starting capture. Measured FPS and texture size are shown when reported by scrcpy. A dedicated 30 FPS preset, custom bitrate controls and audio-codec/bitrate sliders are not yet implemented in ScreenMir.
+- **iOS:** adjust available projection resolution, frame rate and quality in Mirract itself; ScreenMir v0.2.0 does not expose these settings or promise iPhone 2K, 4K or 60 FPS.
+- **Final stream:** set OBS output resolution, frame rate (including 30/60 FPS), encoder and bitrate there. Upscaling an input does not create native source detail. The achievable stream quality depends on the capture and the streaming platform.
+
+## Quick start
+
+### 1. iPhone or iPad (USB)
+
+1. Open **ScreenMir → Setup → Install Mirract 1.8.5** (official portable package, about 319 MB). Alternatively, install from the [official Mirract release](https://github.com/RayrenSX/iPhoneMirror/releases/tag/v1.8.5) and select its `iPhoneMirror.exe`.
+2. Launch the engine. Plug in your unlocked phone, accept **Trust This Computer**, and complete the engine's driver setup and device binding. Do not manually replace Apple's parent USB driver.
+3. In Mirract, click the About version label five times to open Developer tools. Enable Automation API and Apply; copy the API key. Open ScreenMir Setup, enter the port (default `17890`) and key, then select **Connect local API**. The key is session-only and the API is contacted exclusively on `127.0.0.1`.
+4. Go to **Studio → iPhone / iPad → Refresh → Open capture**. Select the detached native window in OBS. Detach only disconnects ScreenMir monitoring; end the actual capture inside Mirract.
+
+### 2. iPhone or iPad (Wi-Fi)
+
+1. Configure the AirPlay receiver in Mirract and complete the API setup above.
+2. Connect the Windows PC and phone to the same reachable local network. In iOS Control Center, tap **Screen Mirroring**, then select the receiver (default `Mirract AirPlay`).
+3. Refresh the device list in ScreenMir and open the available capture. Follow the [Mirract wireless setup guide](https://github.com/RayrenSX/iPhoneMirror/blob/v1.8.5/docs/en/USER_GUIDE.md#wireless-airplay) if the receiver does not appear.
+
+### 3. Android (USB or wireless ADB)
+
+1. Open **Setup → Install scrcpy 5.2** (official package, about 12 MB), or extract the [official Windows scrcpy ZIP](https://github.com/Genymobile/scrcpy/releases/tag/v5.2) and choose `scrcpy.exe` with `adb.exe` beside it.
+2. On your Android phone, enable Developer options and USB debugging. For USB, plug in the device and approve the authorization prompt. For Wi-Fi, first set up an authorized wireless ADB connection using the [official scrcpy connection guide](https://github.com/Genymobile/scrcpy/blob/v5.2/doc/connection.md).
+3. In Studio, choose Android, refresh the device list, select the authorized device, select a preset/audio policy, and open capture.
+
+### 4. Capture in OBS Studio
+
+Install [OBS Studio](https://obsproject.com/download). Add **Window Capture**, choose the native Mirract or ScreenMir Capture (scrcpy) window, and add **Application Audio Capture** or **Desktop Audio** as appropriate for your route. Avoid capturing the same audio twice. For commentary, add a separate microphone source. Set your streaming resolution, FPS and bitrate in OBS; perform a short local recording before going live.
+
+## BGMI and mobile-game voice chat
+
+**The goal:** hear both game audio and your teammates through PC headphones while continuing to speak to your team through the phone microphone. Mirror video alone does not establish that this is possible, especially when iOS changes its audio session when the in-game microphone is enabled.
+
+ScreenMir's Audio Lab offers three iOS test routes (USB native audio, USB video + Bluetooth audio, and AirPlay) plus Android native capture. The Windows playback meter measures real activity, not the separate content of the voice or game sounds.
+
+### Hybrid fallback: USB video + Bluetooth audio
+
+Pair the phone in Windows Bluetooth Settings, open ScreenMir's **Audio Lab → Bluetooth receiver**, refresh paired devices and connect the source. The helper uses Windows AudioPlaybackConnection (A2DP). Select the actual output route on the phone and disable duplicate native sound as necessary.
+
+**Bluetooth is an experimental audio-only fallback**, not a second video transport or guaranteed microphone/voice-chat path. A2DP is not a bidirectional microphone protocol; latency and game-specific device routing must be tested.
+
+### Seven real-device checks
+
+- [ ] Game audio is audible through the PC headphones.
+- [ ] A teammate confirms that they hear the phone microphone.
+- [ ] Teammate audio remains audible with the in-game microphone enabled.
+- [ ] The OBS test recording contains game and team audio.
+- [ ] OBS captures your commentary from the intended microphone.
+- [ ] There is no duplicate sound or feedback.
+- [ ] Audio stays synchronized with video.
+
+Mark each result in Audio Lab and export a local JSON report if needed. Do not mark tests as passed based only on a moving meter or visible video. See the [hardware test plan](docs/HARDWARE-TESTS.md).
+
+## Architecture
+
+ScreenMir keeps native media transport separate from its studio UI.
+
+```mermaid
+flowchart LR
+    I[iPhone / iPad] -->|USB or AirPlay| M[Mirract]
+    A[Android] -->|USB or wireless ADB| S[scrcpy]
+    M --> W[Native capture window]
+    S --> W
+    W --> O[OBS Studio]
+    M --> P[Windows audio playback]
+    S --> P
+    I -. Experimental Bluetooth audio .-> B[AudioBridge]
+    B --> P
+    P --> O
+    E[ScreenMir control plane] -. Local API .-> M
+    E -. Managed process .-> S
+    E -. Meter and Bluetooth .-> B
+    W -. Optional local preview .-> E
+```
+
+| Layer | Implementation |
+| :--- | :--- |
+| Studio | Electron, original HTML/CSS/JavaScript renderer, dark/light themes |
+| Control plane | Validated local IPC, process supervision, explicit device selection, verified engine downloads |
+| Native iOS | Mirract 1.8.5, authenticated loopback API |
+| Native Android | scrcpy 5.2, ADB, H.264 capture presets |
+| Windows audio | .NET 8 AudioBridge, Windows AudioPlaybackConnection, NAudio WASAPI peak metering |
+| Distribution | Electron Builder, Windows installer and portable EXE, GitHub Actions, SHA-256 hashes |
+
+For details see [architecture](docs/ARCHITECTURE.md), [security policy](SECURITY.md) and [third-party notices](NOTICE.md). ScreenMir does not silently install drivers, make firewall changes or store the local iOS API key. The audio meter reads peak levels only; it does not record or send audio.
+
+## Development and verification
+
+Windows prerequisites: Node.js 24, .NET 8 SDK, Windows 10 build 19041 or newer, internet for dependency restore.
 
 ```powershell
 ./scripts/build-windows.ps1
 ```
 
-Output: `dist/ScreenMir-Setup-0.2.0-x64.exe` and `dist/ScreenMir-Portable-0.2.0-x64.exe` after a successful build.
+A successful local build produces the versioned setup and portable EXEs in `dist/` and prints their hashes. The GitHub workflow creates and publishes `SHA256SUMS.txt`.
 
-To develop: publish the AudioBridge (see the build script), run `npm install`, then `npm start`. Run `npm test` and `npm run check` without installing dependencies; `npm run test:ui` uses Playwright Chromium after dependency installation; tests use Node's built-in test runner and mock the documented local iOS API and process lifecycle. The Windows build also runs `npm run test:desktop` to launch Electron and verify real IPC. Physical-device tests remain a separate gate.
+```bash
+npm test
+npm run check
+npm run test:ui
+npm run test:desktop
+```
 
-## Architecture
+Install dependencies and Playwright Chromium first for the UI test; build the native helper and use Windows for the desktop test. The [v0.2.0 build](https://github.com/thekingisalwaystheking/ScreenMir/actions/runs/51714203112) succeeded: 17 Node core tests, JavaScript syntax checks, Windows native helper compilation, archive safety and audio-meter schema checks, UI smoke tests, real Electron startup and isolated IPC verification, both EXE packages and checksums. Mock tests do not substitute for actual phone tests.
 
-- **Renderer**: original dark/light studio interface, accessible controls, no network or Node privileges, no mock live metrics.
-- **Main process**: validated, explicit IPC commands; process supervision; local state; session-only API secret; user-approved file chooser and external links.
-- **iOS adapter**: localhost authenticated Mirract API (device enumeration, capture preparation without remote control, capture status, detached window, snapshot).
-- **Android adapter**: official ADB discovery, explicit serial, validated profile, scrcpy process and real FPS/texture observations.
-- **AudioBridge**: independent Windows native .NET helper wrapping AudioPlaybackConnection, NAudio WASAPI playback-level readings and validated ZIP extraction. No audio samples are saved by the meter.
-- **Diagnostics**: structured manual acceptance evidence, no fake performance claims or automatic "pass".
+## Roadmap
 
-See [architecture](docs/ARCHITECTURE.md) and [third-party notices](NOTICE.md). GPL-3.0-only; all respective third-party author credits and licenses preserved.
+- [ ] Validate USB and Wi-Fi capture on representative iPhone and Android devices.
+- [ ] Reproduce BGMI audio behavior with phone microphone and teammate voice enabled; measure audio dropouts and latency.
+- [ ] Add explicit 30 FPS and custom capture/bitrate presets; expose additional iOS quality controls if the engine API supports them.
+- [ ] Improve audio controls, setup guidance and troubleshooting from hardware test results.
+- [ ] Measure sustainable resolution and FPS, end-to-end latency, sound sync and PC resource usage.
+- [ ] Explore virtual camera, direct GPU texture integration, and local replay after the core capture path is validated.
+
+These are planned improvements, not promises of currently available features. Report reproducible issues with OS, phone model, engine version, transport, selected settings and steps to reproduce. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License and credits
+
+ScreenMir's original source is licensed under [GPL-3.0-only](LICENSE). It integrates with the separately distributed [Mirract / iPhoneMirror](https://github.com/RayrenSX/iPhoneMirror), [scrcpy](https://github.com/Genymobile/scrcpy), [NAudio](https://github.com/naudio/NAudio) and other credited dependencies. Native engines and drivers are not bundled in the ScreenMir installer; official upstream packages are downloaded after user confirmation. All third-party licenses, brand ownership and credits are preserved in [NOTICE.md](NOTICE.md).
+
+Not affiliated with Apple, Google, BGMI/KRAFTON, OBS, or any commercial mirroring product.
+
+<div align="center">
+
+**Free local capture, built for creators.**
+
+[Download ScreenMir](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.2.0) · [Report an issue](https://github.com/thekingisalwaystheking/ScreenMir/issues)
+
+</div>
