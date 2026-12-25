@@ -9,4 +9,4 @@ ScreenMir is an original desktop application released under GPL-3.0-only. It int
 - Windows AudioPlaybackConnection: Windows OS API. Windows and Apple drivers are not redistributed.
 - OBS Studio: independent GPL-2.0-or-later application, not bundled.
 
-No DouWan code, branding, artwork or interface has been copied. Apple, Android and other product names are used descriptively. This project is not affiliated with their owners.
+

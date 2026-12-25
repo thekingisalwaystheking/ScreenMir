@@ -9,7 +9,8 @@ static void Emit(object data) {
 }
 try {
     if(args.Length==3&&args[0]=="extract") { SafeArchive.Extract(args[1],args[2]);return 0; }
-    if(args.Length==1&&args[0]=="monitor"){await PlaybackMeter.Run();return 0;}
+    if(args.Length==1&&args[0]=="endpoints"){Emit(PlaybackMeter.Endpoints());return 0;}
+    if((args.Length==1||args.Length==2)&&args[0]=="monitor"){await PlaybackMeter.Run(args.Length==2?args[1]:null);return 0;}
     if(args.Length==1&&args[0]=="meter-once"){Emit(PlaybackMeter.Sample());return 0;}
     if (!ApiInformation.IsTypePresent("Windows.Media.Audio.AudioPlaybackConnection"))
         throw new PlatformNotSupportedException("Windows 10 2004 or newer is required.");

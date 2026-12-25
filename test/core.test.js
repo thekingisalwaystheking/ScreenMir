@@ -12,7 +12,7 @@ const {PassThrough}=require('node:stream');
 test('Android competitive profile bounds video and audio',()=>{
  const a=androidArgs({serial:'ABC123',preset:'latency'});assert(a.includes('--max-fps=60'));assert(a.includes('--max-size=1920'));assert(a.includes('--no-control'));assert(a.includes('--audio-source=output'));
 });
-test('all presets validate with allowlisted arguments',()=>{for(const preset of Object.keys(PROFILES))for(const audio of ['output','playback','off'])assert(androidArgs({serial:'192.168.1.3:5555',preset,audio}).includes('--serial'));});
+test('all presets validate with allowlisted arguments',()=>{for(const preset of Object.keys(PROFILES))for(const audio of ['output','playback','duplicate','off'])assert(androidArgs({serial:'192.168.1.3:5555',preset,audio}).includes('--serial'));});
 test('rejects injected serials, unknown profiles and invalid audio',()=>{for(const options of [{serial:'x & calc'},{serial:'x',preset:'__proto__'},{serial:'x',audio:'mic;foo'}])assert.throws(()=>androidArgs(options));});
 test('ADB parser distinguishes transport and unauthorized devices',()=>{
  const list=parseDevices('List of devices attached\nXYZ device product:foo model:Pixel_8 transport_id:1\n192.168.1.1:5555 unauthorized\nAB offline\n* daemon started successfully\n');
@@ -85,7 +85,7 @@ test('engine discovery requires correct executable and pinned install metadata',
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 test('audio level messages never substitute fake values for unavailable measurements',()=>{
- assert.deepEqual(parseMeter('{"event":"meter","available":true,"endpoint":"Headphones","desktop":0.42,"engine":null}'),{available:true,endpoint:'Headphones',desktop:0.42,engine:null});
+ assert.deepEqual(parseMeter('{"event":"meter","available":true,"endpoint":"Headphones","desktop":0.42,"engine":null}'),{available:true,endpoint:'Headphones',desktop:0.42,engine:null,engineSessions:0,mutedSessions:0});
  assert.equal(parseMeter('invalid'),null);assert.equal(parseMeter('{"event":"open"}'),null);
  assert.equal(parseMeter('{"event":"meter","available":false,"desktop":"invalid"}').desktop,null);
 });
@@ -93,4 +93,50 @@ test('managed process readiness deadline terminates and preserves error status',
  const child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough();child.stdin=new PassThrough();child.kill=()=>queueMicrotask(()=>child.emit('close',0));
  const runner=new ManagedProcess(()=>child);const keepAlive=setTimeout(()=>{},1000);
  try{runner.start('/tmp/engine',[],{readyTimeout:30});await once(child,'close');assert.equal(runner.status,'error');}finally{clearTimeout(keepAlive);}
+});
+const {AudioProbe}=require('../src/core/audio-probe');
+const {summarizeLatency,privateIPv4,TimingServer}=require('../src/core/latency');
+test('ultra response uses no added video buffer, configurable audio and no microphone source',()=>{
+ const args=androidArgs({serial:'device',preset:'ultra',audio:'duplicate',audioCodec:'raw',audioBuffer:30});
+ assert(args.includes('--video-buffer=0'));assert(args.includes('--audio-buffer=30'));assert(args.includes('--audio-dup'));assert(args.includes('--audio-source=playback'));assert(args.includes('--audio-codec=raw'));assert(!args.some(x=>x.startsWith('--audio-bit-rate')));
+ assert(androidArgs({serial:'device',preset:'stable30'}).includes('--max-fps=30'));
+ assert(androidArgs({serial:'device',audioCodec:'aac',audioBitrate:256,audioBuffer:120}).includes('--audio-bit-rate=256K'));
+ for(const setting of [{audioCodec:'mic'},{audioBuffer:-1},{audioBitrate:123}])assert.throws(()=>androidArgs({serial:'device',...setting}),/Invalid audio/);
+});
+test('continuity probe keeps unavailable readings separate, detects sampled silence and resets on mic phase change',()=>{
+ let t=0;const p=new AudioProbe(()=>t);p.start('engine','usb');
+ for(let i=0;i<18;i++){t+=250;p.sample({available:true,engine:0});}
+ assert.match(p.snapshot().warning,/4 seconds/);
+ p.mark('mic-on');t+=250;p.sample({available:false,engine:0});t+=250;p.sample({available:true,engine:.2});
+ const snap=p.snapshot();assert.equal(snap.phases[0].longestLowMs,4250);assert.equal(snap.phases[1].unavailable,1);assert.equal(snap.phases[1].low,0);assert.equal(snap.warning,null);
+ p.stop();assert.equal(p.snapshot().active,false);p.reset();assert.equal(p.snapshot().phases.length,0);
+});
+test('continuity probe does not count monitor scheduling gaps as continuous silence',()=>{
+ let t=0;const p=new AudioProbe(()=>t);p.start('desktop','hybrid');p.sample({available:true,desktop:0});t=5000;p.sample({available:true,desktop:0});
+ assert.equal(p.snapshot().phases[0].longestLowMs,0);assert.equal(p.snapshot().warning,null);
+});
+test('measured latency statistics require real numeric samples and a meaningful p95 sample count',()=>{
+ const small=summarizeLatency([20,40,60,80]);assert.equal(small.median,50);assert.equal(small.p95,80);assert.match(small.verdict,/20 samples/);
+ const good=summarizeLatency(Array(20).fill(42));assert.equal(good.p95,42);assert.match(good.verdict,/below 50/);
+ assert.match(summarizeLatency(Array(20).fill(51)).verdict,/does not meet/);
+ for(const value of [[],['20'],[-1],[Infinity],Array(101).fill(20)])assert.throws(()=>summarizeLatency(value));
+});
+test('timing page only allows private IPv4 network adapters',async()=>{
+ for(const ip of ['10.0.0.1','172.16.1.1','172.31.255.255','192.168.1.5'])assert(privateIPv4(ip));
+ for(const ip of ['127.0.0.1','8.8.8.8','172.32.0.1','192.168.1.999','::1'])assert(!privateIPv4(ip));
+ const server=new TimingServer();await assert.rejects(server.start('8.8.8.8'),/private local/);
+});
+test('Bluetooth recovery is bounded and explicit disconnect cancels pending retries',()=>{
+ const {BluetoothBridge}=require('../src/core/bluetooth');
+ const bt=new BluetoothBridge('fixture');let states=[];bt.on('status',s=>states.push(s));
+ bt.target='paired-device';bt.auto=true;bt.schedule();
+ assert.equal(bt.retries,1);assert.equal(states.at(-1),'retrying');bt.schedule();assert.equal(bt.retries,1);
+ bt.disconnect();assert.equal(bt.timer,null);assert.equal(bt.target,null);assert.equal(bt.auto,false);assert.equal(states.at(-1),'idle');
+ bt.target='paired-device';bt.auto=true;bt.retries=3;bt.schedule();assert.equal(bt.target,null);assert.equal(states.at(-1),'error');
+});
+test('local timing target has valid offline JavaScript and no external resources',()=>{
+ const {timingPage}=require('../src/core/latency');
+ const script=timingPage.match(/<script>([\s\S]+)<\/script>/)[1];
+ assert.doesNotThrow(()=>new (require('node:vm').Script)(script));
+ assert(!/https?:\/\//.test(timingPage));assert(timingPage.includes('requestAnimationFrame'));
 });

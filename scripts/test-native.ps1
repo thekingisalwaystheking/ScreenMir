@@ -24,5 +24,10 @@ try {
     if ($LASTEXITCODE -eq 0 -or (Test-Path (Join-Path $root 'escape.txt'))) { throw 'Path traversal not rejected' }
     $sample = & $helper meter-once | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $sample.event -ne 'meter' -or $sample.available -isnot [bool]) { throw 'Meter output invalid' }
-    Write-Host 'Native archive extraction, traversal rejection, and audio meter schema passed.'
+    $endpoints = & $helper endpoints | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0) { throw 'Playback output enumeration failed' }
+    foreach ($endpoint in @($endpoints)) {
+        if ($null -ne $endpoint -and (-not $endpoint.id -or -not $endpoint.name)) { throw 'Invalid playback endpoint' }
+    }
+    Write-Host 'Native archive extraction, traversal rejection, and audio meter schema and endpoint enumeration passed.'
 } finally { Remove-Item $root -Recurse -Force }
