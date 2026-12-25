@@ -156,8 +156,8 @@ app.whenReady().then(async()=>{
   route('ios:autoConnect',async()=>{if(discoverBusy||pending||iosSelected)return false;await discover(true);return true;});
   route('ios:drivers',()=>operation(async()=>{if(!settings.iosPath)throw new Error('Connect iPhone first to prepare the capture components.');await helperAdapters.driver(settings.iosPath);notice('Complete the Windows driver prompts, unlock the iPhone, then retry.');return true;}));
   route('setup:install',id=>operation(async()=>{
-    if(iosBootstrap.busy)throw new Error('Automatic iPhone connection is in progress.');
     if(!Object.hasOwn(ENGINES,id))throw new Error('Unknown engine.');
+    if(iosBootstrap.busy)throw new Error('Automatic iPhone connection is in progress.');
     if(iosSelected||['starting','running','stopping'].includes(state.androidState))throw new Error('Stop active capture before installing an engine.');
     const spec=ENGINES[id];
     const answer=await dialog.showMessageBox(window,{type:'question',title:'Install official portable engine',message:'Prepare '+(id==='ios'?'iPhone':'Android')+' capture?',detail:'Verified capture components · '+Math.ceil(spec.size/1000000)+' MB. ScreenMir verifies its SHA-256 and extracts it to your local user folder. No drivers or administrator changes are made.',buttons:['Cancel','Download and install'],defaultId:1,cancelId:0});
@@ -173,7 +173,7 @@ app.whenReady().then(async()=>{
   route('setup:cancelInstall',()=>{if(state.install?.phase==='downloading')installer.cancel();return true;});
   route('setup:chooseIOS',()=>operation(async()=>{
     if(iosSelected)throw new Error('Detach the iOS session first.');
-    const result=await dialog.showOpenDialog(window,{title:'Select official Mirract iPhoneMirror.exe',properties:['openFile'],filters:[{name:'Executable',extensions:['exe']}]});
+    const result=await dialog.showOpenDialog(window,{title:'Select the iPhone capture executable',properties:['openFile'],filters:[{name:'Executable',extensions:['exe']}]});
     if(result.canceled)return null;
     settings.iosPath=executable(result.filePaths[0],'iPhoneMirror.exe');await saveSettings();notice('iOS engine path saved.');return settings.iosPath;
   }));
@@ -214,14 +214,15 @@ app.whenReady().then(async()=>{
   route('setup:openBluetooth',()=>shell.openExternal('ms-settings:bluetooth'));
   route('setup:openSound',()=>shell.openExternal('ms-settings:sound'));
   route('setup:chooseScrcpy',async()=>{
-    const result=await dialog.showOpenDialog(window,{title:'Select the official scrcpy executable',properties:['openFile'],filters:[{name:'Executable',extensions:['exe']}]});
+    const result=await dialog.showOpenDialog(window,{title:'Select the Android capture executable',properties:['openFile'],filters:[{name:'Executable',extensions:['exe']}]});
     if(result.canceled)return null;
-    if(path.basename(result.filePaths[0]).toLowerCase()!=='scrcpy.exe')throw new Error('Select scrcpy.exe from the extracted official distribution.');
+    if(path.basename(result.filePaths[0]).toLowerCase()!=='scrcpy.exe')throw new Error('Select the Android capture executable from its verified distribution.');
     settings.scrcpyPath=result.filePaths[0];await saveSettings();notice('Android engine path saved.');return settings.scrcpyPath;
   });
   route('setup:openLink',async(name)=>{if(!Object.hasOwn(urls,name))throw new Error('Unknown link.');await shell.openExternal(urls[name]);});
   route('ios:connect',async(port,key)=>operation(async()=>{
     if(iosSelected)throw new Error('Detach the current iOS session before changing its API connection.');
+    new IOSClient({port,key}); // Validate manual input before checking background readiness.
     if(iosBootstrap.busy)throw new Error('Automatic connection is in progress.');
     const devices=await connectNative(port,key);notice('Connected to the local iOS engine.');return devices;
   }));
