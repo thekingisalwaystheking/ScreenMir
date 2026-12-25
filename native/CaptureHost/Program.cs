@@ -17,6 +17,12 @@ internal static class Program
         Console.InputEncoding=new UTF8Encoding(false);
         Console.OutputEncoding=new UTF8Encoding(false);
         try {
+            if(args.SequenceEqual(new[]{"--preview-test"})){
+                Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+                bool visible=Host.TestPreview();
+                Console.WriteLine(JsonSerializer.Serialize(new{visible}));
+                return visible?0:1;
+            }
             if(Core.im_api_version()!=Core.Abi || Marshal.SizeOf<Core.Device>()!=1184 ||
                Marshal.SizeOf<Core.Options>()!=48 || Marshal.SizeOf<Core.Status>()!=464 ||
                Marshal.SizeOf<Core.Frame>()!=32) throw new InvalidOperationException("Native ABI mismatch");
@@ -55,8 +61,28 @@ internal sealed class Host(Control dispatcher):IDisposable
     private volatile bool closeRequested;
     private bool closingPreview;
     private bool receiver;
+    private string receiverProfile="";
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd,int command);
+    private static bool PreviewVisible(Form? form)=>form!=null&&IsWindowVisible(form.Handle)&&!IsIconic(form.Handle);
+    private static bool RevealPreview(Form form){
+        // A hidden-process STARTUPINFO can override the first ShowWindow call.
+        // Verify the real HWND, not just WinForms Visible.
+        if(form.WindowState==FormWindowState.Minimized)form.WindowState=FormWindowState.Normal;
+        if(!PreviewVisible(form))ShowWindow(form.Handle,9); // SW_RESTORE
+        if(!PreviewVisible(form))ShowWindow(form.Handle,5); // SW_SHOW
+        return PreviewVisible(form);
+    }
     private bool disposed;
     private bool teardownBlocked;
+    internal static bool TestPreview(){
+        using var form=new Form{Text="ScreenMir preview self-test",ShowInTaskbar=true,StartPosition=FormStartPosition.CenterScreen,ClientSize=new Size(320,180)};
+        form.Show();
+        if(!RevealPreview(form))return false;
+        form.WindowState=FormWindowState.Minimized;
+        return RevealPreview(form);
+    }
     private static void Emit(object value){Console.WriteLine(JsonSerializer.Serialize(value));Console.Out.Flush();}
     private T UI<T>(Func<T> f)=>(T)dispatcher.Invoke(f);
     private void UI(Action f)=>dispatcher.Invoke(f);
@@ -79,9 +105,10 @@ internal sealed class Host(Control dispatcher):IDisposable
                 var req=json.RootElement;seq=req.GetProperty("seq").GetInt32();
                 string op=Required(req,"op");
                 object? value=op switch {
-                    "hello"=>new{abi=Core.Abi,version="0.4.1"},
+                    "hello"=>new{abi=Core.Abi,version="0.4.2"},
                     "list"=>List(ReadBool(req,"refresh",false)),
-                    "receiver"=>Receiver(ReadBool(req,"enabled",true)),
+                    "receiver"=>Receiver(ReadBool(req,"enabled",true),req.TryGetProperty("profile",out var profile)?profile.GetString()??"smooth":"smooth"),
+                    "showPreview"=>ShowPreview(Required(req,"device")),
                     "begin"=>Begin(req),
                     "status"=>GetStatus(Required(req,"device")),
                     "stop"=>Stop(),
@@ -129,15 +156,21 @@ internal sealed class Host(Control dispatcher):IDisposable
             lockdown=e.Value.wireless||e.Value.device.Lockdown!=0,
             os=Safe(e.Value.device.Os)}).ToArray();
     }
-    private object Receiver(bool enabled){
+    private object Receiver(bool enabled,string profile){
+        (uint width,uint height,uint fps) = profile switch {
+            "smooth"=>(1920u,1080u,60u),
+            "stable"=>(1280u,720u,30u),
+            "original"=>(2880u,2880u,60u),
+            _=>throw new CaptureException("INVALID_ARGUMENT","Unknown wireless quality profile")};
         if(handle!=0)throw new CaptureException("BUSY","Stop capture before changing wireless receiver");
+        if(enabled&&receiver&&profile!=receiverProfile)throw new CaptureException("RECEIVER_ACTIVE","Stop the Wi-Fi receiver before changing its quality.");
         if(enabled&&!receiver){
             string host=Path.Combine(AppContext.BaseDirectory,"Wireless","iPhoneMirror.WirelessHost.exe");
-            Core.Check(Core.im_wireless_receiver_start_ex("ScreenMir",host,2880,2880,60),"Start local AirPlay receiver");
-            receiver=true;
-        }else if(!enabled&&receiver){Core.im_wireless_receiver_stop();receiver=false;}
+            Core.Check(Core.im_wireless_receiver_start_ex("ScreenMir",host,width,height,fps),"Start local AirPlay receiver");
+            receiver=true;receiverProfile=profile;
+        }else if(!enabled&&receiver){Core.im_wireless_receiver_stop();receiver=false;receiverProfile="";}
         Core.Check(Core.im_wireless_receiver_get_status(out int running,out int ready),"Read wireless receiver");
-        return new{enabled=receiver,running=running!=0,ready=ready!=0};
+        return new{enabled=receiver,running=running!=0,ready=ready!=0,profile=receiverProfile};
     }
     private object Begin(JsonElement req){
         if(handle!=0||teardownBlocked)throw new CaptureException("BUSY","Previous capture has not released its USB resources; reconnect before trying again");
@@ -156,7 +189,8 @@ internal sealed class Host(Control dispatcher):IDisposable
                 Core.im_session_create(d.Udid,ref options,out handle),"Create capture session");
             if(handle==0)throw new CaptureException("SESSION","Core did not return a session");
             // Use transport-appropriate defaults for wireless, low buffer for wired game monitoring.
-            Core.Check(Core.im_session_set_audio_playback_preferences(handle,entry.wireless?0u:1u,1,0),"Set audio playback preferences");
+            bool freshVideo=entry.wireless&&ReadBool(req,"wirelessFreshVideo",false);
+            Core.Check(Core.im_session_set_audio_playback_preferences(handle,entry.wireless&&!freshVideo?0u:1u,freshVideo?0:1,0),"Set audio playback preferences");
             // Native renderer consumes NV12 directly; no frame copies in live path.
             previewHandle=UI(()=>{
                 closeRequested=false;closingPreview=false;
@@ -166,11 +200,19 @@ internal sealed class Host(Control dispatcher):IDisposable
                 var surface=new Panel{Dock=DockStyle.Fill,BackColor=Color.Black};
                 form.Controls.Add(surface);
                 form.FormClosing+=(_,e)=>{if(!closingPreview){e.Cancel=true;closeRequested=true;}};
-                preview=form;form.Show();return surface.Handle;
+                preview=form;form.Show();RevealPreview(form);return surface.Handle;
             });
             Core.Check(Core.im_session_attach_preview(handle,previewHandle),"Attach GPU preview");
             return new{opened=true};
         }catch{Stop();throw;}
+    }
+    private object ShowPreview(string id){
+        if(handle==0||id!=selected||closeRequested)throw new CaptureException("NO_CAPTURE","Start capture first");
+        bool visible=UI(()=>{if(preview==null)return false;bool shown=RevealPreview(preview);if(shown)preview.Activate();return shown;});
+        if(!visible)throw new CaptureException("PREVIEW_HIDDEN","Windows could not show the capture window.");
+        // Reattaching the same HWND requests a renderer refresh, not a new session.
+        Core.Check(Core.im_session_attach_preview(handle,previewHandle),"Refresh GPU preview");
+        return new{visible=true};
     }
     private Core.Status Status(){
         var s=new Core.Status{Size=(uint)Marshal.SizeOf<Core.Status>(),Message=""};
@@ -191,7 +233,7 @@ internal sealed class Host(Control dispatcher):IDisposable
         string state=s.State switch {0=>"idle",1=>"activating",2=>"waiting",3=>"handshaking",4=>"streaming",5=>"stopping",6=>"stopped",7=>"error",_=>"unknown"};
         return new{online=s.State!=6,capturing=s.State==4&&s.VideoFrames>0&&s.Width>0&&s.Height>0,state,
             geometry=s.Width>0&&s.Height>0?new{width=s.Width,height=s.Height}:null,
-            fps=double.IsFinite(s.Fps)&&s.Fps>=0?s.Fps:0,frames=s.VideoFrames,audioPackets=s.AudioPackets,
+            fps=double.IsFinite(s.Fps)&&s.Fps>=0?s.Fps:0,frames=s.VideoFrames,audioPackets=s.AudioPackets,previewVisible=UI(()=>PreviewVisible(preview)),
             audioRate=s.SampleRate,audioChannels=s.Channels,stage=s.Stage,kind=s.Kind,errorCode=s.Code,
             detail=Safe(s.Message)};
     }

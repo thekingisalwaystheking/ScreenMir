@@ -42,6 +42,7 @@ class CapturePipe{
   close(){if(!this.child||this.closing)return;this.closing=true;this.child.stdin.end();/* EOF requests orderly core teardown; never kill during USB restore. */}
 }
 const statusLabel={1:'USB preflight',2:'USB activation',3:'Device re-enumeration',4:'USB interface open',5:'QuickTime handshake',6:'Video stream',7:'Decoder',8:'Session teardown',9:'Device discovery'};
+const WIRELESS_PROFILES=Object.freeze(["smooth","stable","original"]);
 const recoverableUSB=new Set(['-2104','-2105']);
 function captureCounters(status){
   if(!status)return {};
@@ -52,7 +53,8 @@ function captureCounters(status){
 class EmbeddedIOS{
   constructor(pipe,{wait=delay,attempts=60,progress=()=>{}}={}){Object.assign(this,{pipe,wait,attempts,progress});this.deviceList=[];this.diagnostics=[];this.active=null;}
   async list(refresh=false){const result=await this.pipe.request('list',{refresh});if(!Array.isArray(result))throw new CaptureError('DEVICE_LIST','Invalid capture device response');this.deviceList=result;return result;}
-  async receiver(enabled){return this.pipe.request('receiver',{enabled});}
+  async receiver(enabled,profile='smooth'){if(!WIRELESS_PROFILES.includes(profile))throw new CaptureError('INVALID_ARGUMENT','Unknown Wi-Fi quality profile.');return this.pipe.request('receiver',{enabled,profile});}
+  showPreview(id){return this.pipe.request('showPreview',{device:id});}
   status(id){return this.pipe.request('status',{device:id});}
   async stop(){const result=await this.pipe.request('stop');this.active=null;return result;}
   failure(s){
@@ -65,7 +67,7 @@ class EmbeddedIOS{
   }
   async attempt(id,config,protocol){
     let last;
-    await this.pipe.request('begin',{device:id,size:config.size??0,fps:config.fps??60,audio:config.audio!==false,protocol});
+    await this.pipe.request('begin',{device:id,size:config.size??0,fps:config.fps??60,audio:config.audio!==false,protocol,wirelessFreshVideo:config.wirelessFreshVideo===true});
     for(let i=0;i<this.attempts;i++){
       const s=last=await this.status(id);
       if(s.capturing===true&&s.frames>0){this.active=id;return s;}
@@ -116,4 +118,4 @@ class EmbeddedIOS{
   screenshot(id){return this.pipe.request('snapshot',{device:id});}
   close(){this.pipe.close();}
 }
-module.exports={CapturePipe,EmbeddedIOS,CaptureError,statusLabel};
+module.exports={CapturePipe,EmbeddedIOS,CaptureError,statusLabel,WIRELESS_PROFILES};

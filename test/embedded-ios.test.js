@@ -44,3 +44,18 @@ test('no-video error does not switch USB modes for wireless capture or disabled 
     await assert.rejects(ios.start('phone',{recover:wireless}));assert.equal(calls.filter(c=>c.op==='begin').length,1);
   }
 });
+test('Wi-Fi source quality is passed to native receiver, defaults to smooth, invalid profiles never reach native code',async()=>{
+  const calls=[];const ios=new EmbeddedIOS({request:async(op,args)=>{calls.push({op,args});return {enabled:args.enabled};}});
+  await ios.receiver(true);await ios.receiver(false,'smooth');await ios.receiver(true,'stable');await ios.receiver(false,'stable');await ios.receiver(true,'original');
+  await assert.rejects(ios.receiver(true,'invalid'),/Unknown Wi-Fi quality/);
+  assert.deepEqual(calls.map(c=>c.args.profile),['smooth','smooth','stable','stable','original']);
+  assert(calls.every(c=>c.op==='receiver'));
+});
+test('newest-video preference reaches capture host and show window uses active device token',async()=>{
+  const {ios,calls}=fixture([live]);await ios.list();ios.deviceList=[{...phone,transport:'airplay'}];
+  await ios.start('phone',{wirelessFreshVideo:true});
+  assert.equal(calls.find(c=>c.op==='begin').args.wirelessFreshVideo,true);
+  const showCalls=[];const preview=new EmbeddedIOS({request:async(op,args)=>{showCalls.push({op,args});return {visible:true};}});
+  assert.deepEqual(await preview.showPreview('phone'),{visible:true});
+  assert.deepEqual(showCalls,[{op:'showPreview',args:{device:'phone'}}]);
+});

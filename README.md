@@ -20,22 +20,22 @@ Windows 10 2004+ / Windows 11 · x64 · GPL-3.0-only · Development prerelease
 
 ## Download
 
-Version 0.4.1 assets become available after the Windows build and verification workflow succeeds. Until then the latest completed development release is listed on the Releases page.
+Version 0.4.2 assets become available after the Windows build and verification workflow succeeds. Until then the latest completed development release is listed on the Releases page.
 
 | Windows x64 | File | Package |
 | :--- | :--- | ---: |
-| **Installer** — recommended | [ScreenMir-Setup-0.4.1-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.4.1/ScreenMir-Setup-0.4.1-x64.exe) | x64 |
-| **Portable** — launch without installing ScreenMir | [ScreenMir-Portable-0.4.1-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.4.1/ScreenMir-Portable-0.4.1-x64.exe) | x64 |
-| **Verification** | [SHA256SUMS.txt](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.4.1/SHA256SUMS.txt) | — |
+| **Installer** — recommended | [ScreenMir-Setup-0.4.2-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.4.2/ScreenMir-Setup-0.4.2-x64.exe) | x64 |
+| **Portable** — launch without installing ScreenMir | [ScreenMir-Portable-0.4.2-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.4.2/ScreenMir-Portable-0.4.2-x64.exe) | x64 |
+| **Verification** | [SHA256SUMS.txt](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.4.2/SHA256SUMS.txt) | — |
 
-[Release notes](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.4.1) · [Windows build and verification](https://github.com/thekingisalwaystheking/ScreenMir/actions/workflows/windows.yml)
+[Release notes](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.4.2) · [Windows build and verification](https://github.com/thekingisalwaystheking/ScreenMir/actions/workflows/windows.yml)
 
 Both packages include the native iPhone USB/AirPlay capture library, ScreenMir capture host, headless driver helper and Android capture components. No separately installed mirroring application or API key is required. Windows device support and its signed capture filter may need one-time installation and administrator approval.
 
 The EXEs are currently unsigned. Windows may identify them as an unknown publisher. Verify the published hashes, do not bypass unexplained security warnings, and only install software from sources you trust. Example checksum verification:
 
 ```powershell
-Get-FileHash .\ScreenMir-Setup-0.4.1-x64.exe -Algorithm SHA256
+Get-FileHash .\ScreenMir-Setup-0.4.2-x64.exe -Algorithm SHA256
 ```
 
 ## Designed for mobile creators
@@ -110,14 +110,14 @@ ScreenMir sets the following **Android capture limits** using scrcpy 5.2. The ma
 The source display, hardware encoder, cable/network, device temperature, game frame rate and decoder determine actual size, FPS and latency. No benchmark numbers are claimed.
 
 - **Android:** choose a preset before starting capture. Measured FPS and texture size are shown when reported by scrcpy. All profiles use zero added video buffering. Audio Lab offers Opus, AAC or uncompressed PCM, 128/192/256 kbps for compressed audio, and target buffering from 30–120 ms. Playback duplication requires Android 13+ and may be restricted by apps; if the ultra-response audio target glitches, increase it.
-- **iOS:** adjust preview size and presentation FPS in Studio, choose native USB or compatibility mode, and use the native GPU window. The selected limits do not negotiate phone source resolution or FPS. ScreenMir does not promise iPhone 2K, 4K, 60 FPS or sub-50 ms capture.
+- **iOS:** adjust preview size and presentation FPS in Studio, choose native USB or compatibility mode, and use the native GPU window. The local preview limits do not negotiate phone source resolution or FPS. Before enabling the Wi-Fi receiver, choose the advertised AirPlay quality: 1080p/60 (default), 720p/30 (stable) or native-class/60 (high detail). Actual dimensions and cadence depend on the sender. Stop the receiver and reconnect the phone to change its capability. The experimental newest-video option reduces playback buffering and disables audio-matched preview delay; test A/V sync before streaming. ScreenMir does not promise iPhone 2K, 4K, 60 FPS or sub-50 ms capture.
 - **Final stream:** set OBS output resolution, frame rate (including 30/60 FPS), encoder and bitrate there. Upscaling an input does not create native source detail. The achievable stream quality depends on the capture and the streaming platform.
 
 ## Latency and A/V verification
 
 The engineering target is **under 50 ms p95 wired video latency** on compatible hardware, not a guarantee. No end-to-end iPhone measurements have been recorded yet. A requested buffer of 30 or 40 ms is not end-to-end latency.
 
-1. Use **Studio → Native-only performance mode** (default). Capture the independent native window directly in OBS rather than adding a second ScreenMir preview hop. For iPhone, use Windows Graphics Capture in OBS and the same GPU as the native engine where applicable.
+1. Use **Studio → Native-only performance mode** (default). Capture the independent native window directly in OBS rather than adding a second ScreenMir preview hop. Use Show capture window to reveal or refresh the existing iPhone renderer without restarting the transport. Copy capture diagnostics during playback to report decoded-frame progress. Static screens can legitimately have no new frames. For iPhone, use Windows Graphics Capture in OBS and the same GPU as the native engine where applicable.
 2. Open **Benchmark**, select a private local network adapter and start the optional timing page. Open the displayed URL on the phone. The page is static, collects no data and expires after 15 minutes; ScreenMir does not change firewall rules. If this is not reachable, use a local millisecond timer on the phone.
 3. Photograph the source phone and native mirrored window in the same frame with another camera; subtract displayed times. Enter at least 20 individual observed differences, in ms. ScreenMir computes median and nearest-rank p95. A high-speed camera improves frame timing precision. Repeat for OBS, with the same profile, hardware and cable.
 4. Use the optional test tone and visual flash to examine approximate A/V alignment in an OBS recording. Browser playback timing is not a calibrated audio delay instrument; account for capture and speaker/display timing. If audio glitches, use the stable audio buffer rather than hiding dropouts to chase a lower number.
@@ -250,6 +250,6 @@ ScreenMir's original source is licensed under [GPL-3.0-only](LICENSE). The integ
 
 **Free local capture, built for creators.**
 
-[Download ScreenMir](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.4.1) · [Report an issue](https://github.com/thekingisalwaystheking/ScreenMir/issues)
+[Download ScreenMir](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.4.2) · [Report an issue](https://github.com/thekingisalwaystheking/ScreenMir/issues)
 
 </div>
