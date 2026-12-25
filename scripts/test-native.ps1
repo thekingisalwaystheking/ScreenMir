@@ -29,5 +29,11 @@ try {
     foreach ($endpoint in @($endpoints)) {
         if ($null -ne $endpoint -and (-not $endpoint.id -or -not $endpoint.name)) { throw 'Invalid playback endpoint' }
     }
+    $usb = & $helper ios-probe | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $null -eq $usb.count -or $usb.count -lt 0) { throw 'USB probe failed' }
+    $fake = Join-Path $root 'iPhoneMirror.exe'
+    $connection = & $helper ios-api 17890 $fake | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $connection.ready -ne $false -or $connection.key) { throw 'Unverified API connection must not return credentials' }
+    Write-Host 'Windows USB detection and loopback credential guard passed.'
     Write-Host 'Native archive extraction, traversal rejection, and audio meter schema and endpoint enumeration passed.'
 } finally { Remove-Item $root -Recurse -Force }

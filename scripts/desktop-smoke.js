@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
     const denied=await page.evaluate(()=>window.screenmir.listPreviewWindows());assert(!denied.ok);assert.match(denied.error,/Start native/);
     const badGrant=await page.evaluate(()=>window.screenmir.armPreview('window:1:0'));assert(!badGrant.ok);
     await page.getByRole('button',{name:'Setup',exact:false}).first().click();
-    await page.getByRole('heading',{name:'iPhone / iPad engine',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'iPhone / iPad connection',exact:true}).waitFor();
     const badTiming=await page.evaluate(()=>window.screenmir.startTiming('8.8.8.8'));assert(!badTiming.ok);
     const stats=await page.evaluate(()=>window.screenmir.latencySummary([35,45,55]));assert(stats.ok);assert.equal(stats.value.median,45);
     const badProbe=await page.evaluate(()=>window.screenmir.startProbe('engine','usb'));assert(!badProbe.ok);

@@ -8,7 +8,7 @@
 
 A free, local-first Windows workspace for bringing iPhone and Android gameplay to your PC and OBS.
 
-[**Download ScreenMir v0.3.0**](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.3.0) · [Quick start](#quick-start) · [Compatibility](#connection-and-feature-compatibility) · [Contribute](CONTRIBUTING.md)
+[**Download ScreenMir v0.3.1**](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.3.1) · [Quick start](#quick-start) · [Compatibility](#connection-and-feature-compatibility) · [Contribute](CONTRIBUTING.md)
 
 Windows 10 2004+ / Windows 11 · x64 · GPL-3.0-only · Development prerelease
 
@@ -22,18 +22,18 @@ Windows 10 2004+ / Windows 11 · x64 · GPL-3.0-only · Development prerelease
 
 | Windows x64 | File | Package |
 | :--- | :--- | ---: |
-| **Installer** — recommended | [ScreenMir-Setup-0.3.0-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.3.0/ScreenMir-Setup-0.3.0-x64.exe) | x64 |
-| **Portable** — launch without installing ScreenMir | [ScreenMir-Portable-0.3.0-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.3.0/ScreenMir-Portable-0.3.0-x64.exe) | x64 |
-| **Verification** | [SHA256SUMS.txt](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.3.0/SHA256SUMS.txt) | — |
+| **Installer** — recommended | [ScreenMir-Setup-0.3.1-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.3.1/ScreenMir-Setup-0.3.1-x64.exe) | x64 |
+| **Portable** — launch without installing ScreenMir | [ScreenMir-Portable-0.3.1-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.3.1/ScreenMir-Portable-0.3.1-x64.exe) | x64 |
+| **Verification** | [SHA256SUMS.txt](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.3.1/SHA256SUMS.txt) | — |
 
-[Release notes](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.3.0) · [Windows build and verification](https://github.com/thekingisalwaystheking/ScreenMir/actions/workflows/windows.yml)
+[Release notes](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.3.1) · [Windows build and verification](https://github.com/thekingisalwaystheking/ScreenMir/actions/workflows/windows.yml)
 
-Both downloads use the same application source. The portable executable still needs the native mirroring engines and any device drivers required by those engines. ScreenMir can download the official pinned engine ZIPs on request and verify them before extracting them locally.
+Both downloads use the same application source. The portable executable still needs the native mirroring engines and any device drivers required by those engines. The iPhone capture component is automatically downloaded once after a USB device is detected (approximately 319 MB), with SHA-256 verification. Android components can be prepared on request.
 
 The EXEs are currently unsigned. Windows may identify them as an unknown publisher. Verify the published hashes, do not bypass unexplained security warnings, and only install software from sources you trust. Example checksum verification:
 
 ```powershell
-Get-FileHash .\ScreenMir-Setup-0.3.0-x64.exe -Algorithm SHA256
+Get-FileHash .\ScreenMir-Setup-0.3.1-x64.exe -Algorithm SHA256
 ```
 
 ## Designed for mobile creators
@@ -43,7 +43,7 @@ Get-FileHash .\ScreenMir-Setup-0.3.0-x64.exe -Algorithm SHA256
 - **Audio lab:** monitor actual default Windows output levels and identifiable native engine sessions, connect an experimental Bluetooth audio receiver, and record compatibility results and compare the native or selected output peak levels with the game microphone off and on.
 - **Performance mode:** native-only playback is the default; the optional secondary screen capture is opt-in.
 - **Benchmark:** private-network timing target, optional tone/flash sync check, user-supplied latency samples, median/p95 and local evidence reports.
-- **Verified engine setup:** choose an installed executable or download the official pinned release with size and SHA-256 validation, safe extraction, and progress feedback.
+- **Automatic iPhone USB detection:** Windows physical USB enumeration, verified one-time capture component preparation, authenticated loopback connection, and actionable driver/trust status.
 - **OBS-ready workflow:** share the clean native window alongside application or desktop audio; stream/record independently using OBS.
 - **Local by design:** no ScreenMir account, advertising, telemetry service, watermark or subscription. Internet is needed for downloads and optional online streaming through external services.
 
@@ -126,20 +126,22 @@ Export measurements locally and use the same method for comparable tests. See [h
 
 ### 1. iPhone or iPad (USB)
 
-1. Open **ScreenMir → Setup → Install Mirract 1.8.5** (official portable package, about 319 MB). Alternatively, install from the [official Mirract release](https://github.com/RayrenSX/iPhoneMirror/releases/tag/v1.8.5) and select its `iPhoneMirror.exe`.
-2. Launch the engine. Plug in your unlocked phone, accept **Trust This Computer**, and complete the engine's driver setup and device binding. Do not manually replace Apple's parent USB driver.
-3. In Mirract, click the About version label five times to open Developer tools. Enable Automation API and Apply; copy the API key. Open ScreenMir Setup, enter the port (default `17890`) and key, then select **Connect local API**. The key is session-only and the API is contacted exclusively on `127.0.0.1`.
-4. Go to **Studio → iPhone / iPad → Refresh → Open capture**. Select the detached native window in OBS. Detach only disconnects ScreenMir monitoring; end the actual capture inside Mirract.
+1. Open ScreenMir Studio and connect your unlocked iPhone with a data-capable USB cable.
+2. ScreenMir detects normal Apple mobile USB devices independently of its native capture service, prepares the verified component once, starts the service, and connects automatically. No API key or executable selection is required for the normal flow.
+3. Accept **Trust This Computer** if iOS asks. A media/photos permission prompt alone does not establish device trust. No iPhone app, configuration profile or Developer Mode is required for ordinary USB video mirroring. If Windows lacks compatible capture drivers, follow the one-time Windows driver setup and approve its prompts. Device binding may still be required by the native service.
+4. Once the device is ready, click **Open capture** and select the native preview in OBS. Native-only mode avoids a second capture hop. The driver recovery window and native preview can be supplied by the dependency; the normal ScreenMir setup does not expose its name or manual API configuration.
+
+If the phone is not detected, try another data-capable cable or USB port and check [Apple Devices on Windows](https://support.apple.com/en-in/108643). Advanced recovery is available in Setup. Physical iPhone testing is still required.
 
 ### 2. iPhone or iPad (Wi-Fi)
 
-1. Configure the AirPlay receiver in Mirract and complete the API setup above.
+1. Prepare iPhone capture via the Connect iPhone button; if necessary use advanced recovery to configure the native AirPlay receiver.
 2. Connect the Windows PC and phone to the same reachable local network. In iOS Control Center, tap **Screen Mirroring**, then select the receiver (default `Mirract AirPlay`).
 3. Refresh the device list in ScreenMir and open the available capture. Follow the [Mirract wireless setup guide](https://github.com/RayrenSX/iPhoneMirror/blob/v1.8.5/docs/en/USER_GUIDE.md#wireless-airplay) if the receiver does not appear.
 
 ### 3. Android (USB or wireless ADB)
 
-1. Open **Setup → Install scrcpy 5.2** (official package, about 12 MB), or extract the [official Windows scrcpy ZIP](https://github.com/Genymobile/scrcpy/releases/tag/v5.2) and choose `scrcpy.exe` with `adb.exe` beside it.
+1. Open **Setup → Prepare Android capture** (official package, about 12 MB), or extract the [official Windows scrcpy ZIP](https://github.com/Genymobile/scrcpy/releases/tag/v5.2) and choose `scrcpy.exe` with `adb.exe` beside it.
 2. On your Android phone, enable Developer options and USB debugging. For USB, plug in the device and approve the authorization prompt. For Wi-Fi, first set up an authorized wireless ADB connection using the [official scrcpy connection guide](https://github.com/Genymobile/scrcpy/blob/v5.2/doc/connection.md).
 3. In Studio, choose Android, refresh the device list, select the authorized device, select a preset/audio policy, and open capture.
 
@@ -202,7 +204,7 @@ flowchart LR
 | Windows audio | .NET 8 AudioBridge, Windows AudioPlaybackConnection, NAudio WASAPI peak metering |
 | Distribution | Electron Builder, Windows installer and portable EXE, GitHub Actions, SHA-256 hashes |
 
-For details see [architecture](docs/ARCHITECTURE.md), [security policy](SECURITY.md) and [third-party notices](NOTICE.md). ScreenMir does not silently install drivers, make firewall changes or store the local iOS API key. The audio meter reads peak levels only; it does not record or send audio.
+For details see [architecture](docs/ARCHITECTURE.md), [security policy](SECURITY.md) and [third-party notices](NOTICE.md). ScreenMir never silently installs privileged drivers, changes firewall settings or persists the local API key. The automatic connection reads the native service’s current-user DPAPI-protected credential only after confirming the expected process owns the loopback listener. The audio meter reads peak levels only; it does not record or send audio.
 
 ## Development and verification
 
@@ -238,7 +240,7 @@ These are planned improvements, not promises of currently available features. Re
 
 ## License and credits
 
-ScreenMir's original source is licensed under [GPL-3.0-only](LICENSE). It integrates with the separately distributed [Mirract / iPhoneMirror](https://github.com/RayrenSX/iPhoneMirror), [scrcpy](https://github.com/Genymobile/scrcpy), [NAudio](https://github.com/naudio/NAudio) and other credited dependencies. Native engines and drivers are not bundled in the ScreenMir installer; official upstream packages are downloaded after user confirmation. All third-party licenses, brand ownership and credits are preserved in [NOTICE.md](NOTICE.md).
+ScreenMir's original source is licensed under [GPL-3.0-only](LICENSE). It integrates with the separately distributed [Mirract / iPhoneMirror](https://github.com/RayrenSX/iPhoneMirror), [scrcpy](https://github.com/Genymobile/scrcpy), [NAudio](https://github.com/naudio/NAudio) and other credited dependencies. Native engines and drivers are not bundled in the ScreenMir installer; the verified iPhone package downloads automatically upon USB detection when automatic detection is enabled, and other components are prepared on request. All third-party licenses, brand ownership and credits are preserved in [NOTICE.md](NOTICE.md).
 
 
 
@@ -246,6 +248,6 @@ ScreenMir's original source is licensed under [GPL-3.0-only](LICENSE). It integr
 
 **Free local capture, built for creators.**
 
-[Download ScreenMir](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.3.0) · [Report an issue](https://github.com/thekingisalwaystheking/ScreenMir/issues)
+[Download ScreenMir](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.3.1) · [Report an issue](https://github.com/thekingisalwaystheking/ScreenMir/issues)
 
 </div>

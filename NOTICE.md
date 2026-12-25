@@ -1,6 +1,6 @@
 # Third-party engines
 
-ScreenMir is an original desktop application released under GPL-3.0-only. It integrates with independently installed software through documented APIs; it does not bundle or redistribute either mirroring engine. Setup can download the pinned official packages after user confirmation.
+ScreenMir is an original desktop application released under GPL-3.0-only. It integrates with independently installed software through documented APIs; it does not bundle or redistribute either mirroring engine. ScreenMir automatically prepares the pinned iPhone package when an iPhone is detected (with automatic detection enabled); Android preparation is on request. Third-party drivers are installed only through their approved installation prompts.
 
 - [Mirract / iPhoneMirror](https://github.com/RayrenSX/iPhoneMirror) v1.8.5: GPL-3.0-only; native USB and AirPlay mirroring, Windows audio, independent preview. Copyright remains with upstream authors.
 - [scrcpy](https://github.com/Genymobile/scrcpy): Apache-2.0; Android capture and playback. Download from its official releases only.

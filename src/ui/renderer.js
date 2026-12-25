@@ -3,7 +3,7 @@
 const $=id=>document.getElementById(id);
 const txt=(id,value)=>{$(id).textContent=value;};
 const api=window.screenmir;
-const initial={settings:{preset:'latency',audio:'output',iosPort:17890,theme:'dark',scrcpyPath:'',iosPath:'',autoDetect:true,nativeOnly:true,audioCodec:'opus',audioBitrate:128,audioBuffer:0,btReconnect:false},iosConnected:false,iosDevices:[],iosState:'idle',geometry:null,androidDevices:[],androidState:'idle',metrics:{},bluetoothDevices:[],bluetoothState:'idle',notice:'Ready to connect.'};
+const initial={iosUSB:{phase:'checking',count:null,detail:'Checking Windows USB devices…'},settings:{preset:'latency',audio:'output',iosPort:17890,theme:'dark',scrcpyPath:'',iosPath:'',autoDetect:true,nativeOnly:true,audioCodec:'opus',audioBitrate:128,audioBuffer:0,btReconnect:false},iosConnected:false,iosDevices:[],iosState:'idle',geometry:null,androidDevices:[],androidState:'idle',metrics:{},bluetoothDevices:[],bluetoothState:'idle',notice:'Ready to connect.'};
 let state=initial,platform='ios',busy=false,snapshotData=null,activePage='studio',liveStream=null,previewPending=false;
 let latencySamples=[],latencyStats=null;
 function stopLive(){if(liveStream){for(const track of liveStream.getTracks())track.stop();liveStream=null;}$('liveVideo').srcObject=null;}
@@ -38,7 +38,7 @@ function render(s=state){
   $('startPreview').disabled=busy||previewPending||!running||config.nativeOnly!==false||!$('previewWindows').value;
   $('endPreview').hidden=!live;
   const anyRunning=state.iosState==='running'||state.androidState==='running';
-  txt('topText',anyRunning?'Capture active':state.iosConnected?'Engine connected':'Not connected');
+  txt('topText',anyRunning?'Capture active':state.iosConnected?'Engine connected':state.iosUSB?.count>0?'iPhone USB detected':'Not connected');
   $('topStatus').querySelector('.dot').classList.toggle('idle',!anyRunning);
   txt('captureTag',capture.toUpperCase());$('captureTag').classList.toggle('live',running);
   txt('captureState',capture[0].toUpperCase()+capture.slice(1));
@@ -50,12 +50,23 @@ function render(s=state){
   $('snapshot').hidden=!showSnapshot;$('snapshotLabel').hidden=!showSnapshot;$('emptyPreview').hidden=showSnapshot||live;
   if(!showSnapshot) $('snapshot').removeAttribute('src');else $('snapshot').src=snapshotData;
   if(!running||platform==='android')snapshotData=null;
-  list('iosDevices',state.iosDevices||[],state.iosConnected?'Choose iOS source':'Connect engine in Setup');
+  list('iosDevices',state.iosDevices||[],state.iosConnected?'Choose iOS source':state.iosUSB?.count>0?'iPhone detected · preparing':'Waiting for iPhone');
   list('androidDevices',state.androidDevices||[],'Choose Android device');
   list('btDevices',state.bluetoothDevices||[],'Choose paired audio source');
   $('startIOS').disabled=busy||!state.iosConnected||!$('iosDevices').value||active||otherActive;
   $('startAndroid').disabled=busy||!config.scrcpyPath||!$('androidDevices').value||active||otherActive;
-  $('refreshIOS').disabled=busy||!state.iosConnected;
+  const usb=state.iosUSB||initial.iosUSB, preparing=usb.phase==='installing';
+  txt('iosHint',usb.detail);
+  txt('refreshIOS',state.iosConnected&&state.iosDevices?.some(d=>d.online!==false)?'Refresh':'Connect iPhone');
+  $('refreshIOS').disabled=busy||preparing||active||otherActive;
+  $('setupAutoIOS').disabled=busy||preparing||active||otherActive;
+  $('iosDriverHelp').hidden=!config.iosPath||!['needs-action','error','waiting'].includes(usb.phase);
+  $('setupDriverIOS').disabled=busy||preparing||!config.iosPath;
+  $('iosInstallStatus').hidden=!preparing;
+  $('iosInstallProgress').hidden=!preparing;
+  $('iosInstallProgress').value=state.install?.total?Math.min(1,state.install.received/state.install.total):0;
+  txt('iosInstallStatus',state.install?.phase==='extracting'?'Verifying and preparing capture components…':'Preparing iPhone capture · '+Math.floor(100*$('iosInstallProgress').value)+'%');
+  $('iosCancelInstall').hidden=!preparing||state.install?.phase!=='downloading';
   $('refreshAndroid').disabled=busy||!config.scrcpyPath;
   $('snapshotBtn').disabled=busy||platform!=='ios'||!running;
   $('stopBtn').disabled=busy||!(active||capture==='disconnected'||capture==='error');
@@ -64,9 +75,9 @@ function render(s=state){
   txt('iosEngineState',state.iosConnected?'CONNECTED':'NOT CONNECTED');
   $('iosEngineState').classList.toggle('live',state.iosConnected);
   txt('androidEngineState',config.scrcpyPath?'CONFIGURED':'NOT CONFIGURED');
-  txt('scrcpyPath',config.scrcpyPath||'No executable selected');
-  txt('iosPath',config.iosPath||'No executable selected');
-  const engineBusy=busy||['starting','running','stopping'].includes(state.androidState)||['starting','running'].includes(state.iosState);
+  txt('scrcpyPath',config.scrcpyPath?'Capture component ready':'No executable selected');
+  txt('iosPath',config.iosPath?'Capture component ready':'No executable selected');
+  const engineBusy=busy||preparing||['starting','running','stopping'].includes(state.androidState)||['starting','running'].includes(state.iosState);
   for(const id of ['installIOS','installAndroid','chooseIOS','chooseScrcpy'])$(id).disabled=engineBusy;
   $('launchIOS').disabled=busy||!config.iosPath;
   $('autoDetect').checked=config.autoDetect!==false;
@@ -74,7 +85,7 @@ function render(s=state){
   $('installProgress').hidden=!install||!['downloading','extracting'].includes(install.phase);
   $('installProgress').value=install?.total?Math.min(1,install.received/install.total):0;
   $('cancelInstall').hidden=install?.phase!=='downloading';
-  if(install){const engine=install.engine==='ios'?'Mirract':'scrcpy';txt('installStatus',install.phase==='downloading'?engine+' · '+Math.floor(100*install.received/install.total)+'% downloaded':install.phase==='extracting'?engine+' · verified, safely extracting…':install.phase==='complete'?engine+' · installed and ready.':engine+' · installation did not finish. See status below.');}
+  if(install){const engine=install.engine==='ios'?'iPhone capture':'Android capture';txt('installStatus',install.phase==='downloading'?engine+' · '+Math.floor(100*install.received/install.total)+'% downloaded':install.phase==='extracting'?engine+' · verified, safely extracting…':install.phase==='complete'?engine+' · installed and ready.':engine+' · installation did not finish. See status below.');}
   const monitor=state.audioMonitorState||'idle',audio=state.audioMeter;
   txt('monitorState',monitor.toUpperCase());$('monitorState').classList.toggle('live',monitor==='running');
   list('audioOutputs',state.audioOutputs||[],'System default multimedia output');
@@ -181,7 +192,10 @@ $('audioBitrate').onchange=e=>invoke('updateSettings',{audioBitrate:Number(e.tar
 $('stopMonitor').onclick=()=>invoke('stopAudioMonitor');
 $('soundSettings').onclick=()=>invoke('openSound');
 $('connectIOS').onclick=async()=>{const key=$('iosKey').value;const port=Number($('iosPort').value);const result=await invoke('connectIOS',port,key);if(result)$('iosKey').value='';};
-$('refreshIOS').onclick=()=>invoke('listIOS');
+$('refreshIOS').onclick=()=>invoke(state.iosConnected&&state.iosDevices?.some(d=>d.online!==false)?'listIOS':'autoConnectIOS');
+$('setupAutoIOS').onclick=()=>invoke('autoConnectIOS');
+$('iosDriverHelp').onclick=$('setupDriverIOS').onclick=()=>invoke('iosDrivers');
+$('iosCancelInstall').onclick=()=>api?.cancelInstall();
 $('refreshAndroid').onclick=()=>invoke('listAndroid');
 $('startIOS').onclick=()=>invoke('startIOS',$('iosDevices').value);
 $('startAndroid').onclick=()=>invoke('startAndroid',$('androidDevices').value);
@@ -214,8 +228,8 @@ $('connectBT').onclick=()=>invoke('connectBluetooth',$('btDevices').value);
 $('disconnectBT').onclick=()=>invoke('disconnectBluetooth');
 $('androidAudio').onchange=e=>invoke('updateSettings',{audio:e.target.value});
 $('routeMode').onchange=e=>{
-  const hints={usb:'Use the phone mic in-game and PC headphones for monitoring. Verify teammate audio after turning the mic on.',hybrid:'Pair the phone, connect Bluetooth audio below, then disable duplicate native sound. A2DP is not a phone-microphone channel; verify game voice chat independently.',wireless:'Connect AirPlay through Mirract. Verify sound and voice chat on your specific iOS version.',android:'Use scrcpy output or playback capture, depending on device support. Keep the phone microphone available for your game.'};
-  const routes={usb:'USB first: in Mirract set Projection audio output to Windows. Select your PC headphone output in Windows and OBS. If teammate audio disappears, try hybrid. The phone mic stays with the game; the XLR/PC mic stays with OBS.',hybrid:'In Mirract disable native playback or use eligible Phone only output. Pair and connect the phone to this PC with the receiver below, select the PC audio route on the phone if available, then use OBS Desktop Audio for the selected playback device. Avoid adding native app audio a second time. Do not assume the Bluetooth route contains the phone mic.',wireless:'Choose the AirPlay receiver in Control Center. If audio disappears when the mic is on, test USB first. Use a separate PC mic for OBS.',android:'Try output, playback or duplicate as supported by Android and the game; avoid combining the native and Bluetooth audio paths. Use a separate PC mic for OBS.'};
+  const hints={usb:'Use the phone mic in-game and PC headphones for monitoring. Verify teammate audio after turning the mic on.',hybrid:'Pair the phone, connect Bluetooth audio below, then disable duplicate native sound. A2DP is not a phone-microphone channel; verify game voice chat independently.',wireless:'Connect AirPlay through the native capture service. Verify sound and voice chat on your specific iOS version.',android:'Use Android output or playback capture, depending on device support. Keep the phone microphone available for your game.'};
+  const routes={usb:'USB first: in the native capture service set Projection audio output to Windows. Select your PC headphone output in Windows and OBS. If teammate audio disappears, try hybrid. The phone mic stays with the game; the XLR/PC mic stays with OBS.',hybrid:'In the native capture service disable native playback or use eligible Phone only output. Pair and connect the phone to this PC with the receiver below, select the PC audio route on the phone if available, then use OBS Desktop Audio for the selected playback device. Avoid adding native app audio a second time. Do not assume the Bluetooth route contains the phone mic.',wireless:'Choose the AirPlay receiver in Control Center. If audio disappears when the mic is on, test USB first. Use a separate PC mic for OBS.',android:'Try output, playback or duplicate as supported by Android and the game; avoid combining the native and Bluetooth audio paths. Use a separate PC mic for OBS.'};
   txt('routeNote',hints[e.target.value]);txt('routeGuide',routes[e.target.value]);$('probeSignal').value=e.target.value==='hybrid'?'desktop':'engine';$('resetReport').click();invoke('resetProbe');
 };
 $('saveReport').onclick=()=>invoke('saveDiagnostic',{...choices},$('routeMode').value);

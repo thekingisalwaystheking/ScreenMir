@@ -5,7 +5,7 @@ class EngineError extends Error {constructor(message,code){super(message);this.c
 class IOSClient {
   constructor({port=17890,key='',request=http.request}={}){
     if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid local API port.');
-    if(typeof key!=='string'||!key.trim()||key.length>2048||/[\r\n]/.test(key))throw new Error('Enter the Mirract API key.');
+    if(typeof key!=='string'||!key.trim()||key.length>2048||/[\r\n]/.test(key))throw new Error('Enter the local API key.');
     this.port=port;this.key=key.trim();this.request=request;
   }
   call(method,route,{body,timeout=5000,image=false}={}){
@@ -28,7 +28,7 @@ class IOSClient {
         });
       });
       timer=setTimeout(()=>{req.destroy();finish(new EngineError('Engine request timed out.','TIMEOUT'));},timeout);
-      req.on('error',()=>finish(new EngineError('Cannot reach the Mirract local API. Confirm it is open and enabled.','CONNECTION')));
+      req.on('error',()=>finish(new EngineError('Cannot reach the local iPhone capture service. Retry connection.','CONNECTION')));
       req.end(data);
     });
   }
@@ -38,9 +38,9 @@ class IOSClient {
   async start(id){
     const base=this.device(id);
     const result=await this.call('POST',base+'/prepare',{body:{enableControl:false},timeout:90000});
-    if(result?.actionRequired)throw new EngineError('Complete the device trust, binding, or preparation in Mirract.','ACTION_REQUIRED');
+    if(result?.actionRequired)throw new EngineError('Complete the device trust, binding, or preparation in the native connection service.','ACTION_REQUIRED');
     const status=await this.status(id);
-    if(status?.capturing!==true)throw new EngineError('Engine has not confirmed an active capture. Open Mirract and finish setup.','NOT_CAPTURING');
+    if(status?.capturing!==true)throw new EngineError('Engine has not confirmed an active capture. Check the driver and device trust.','NOT_CAPTURING');
     const opened=await this.call('POST',base+'/window/open',{timeout:20000});
     if(opened?.opened!==true)throw new EngineError('Capture active, but the independent preview did not open.','WINDOW');
     return status;

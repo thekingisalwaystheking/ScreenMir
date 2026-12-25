@@ -3,6 +3,7 @@ const {app,BrowserWindow,ipcMain,dialog,shell,desktopCapturer,clipboard}=require
 const path=require('node:path');
 const fs=require('node:fs/promises');
 const {IOSClient}=require('./core/ios');
+const {IOSBootstrap,nativeAdapters}=require('./core/ios-bootstrap');
 const {AndroidEngine}=require('./core/android');
 const {BluetoothBridge}=require('./core/bluetooth');
 const {PROFILES,AUDIO_POLICIES,AUDIO_CODECS,AUDIO_BUFFERS,AUDIO_BITRATES}=require('./core/profiles');
@@ -23,14 +24,15 @@ const urls={
 };
 let window,ios,iosSelected,iosPoll,android,bluetooth,settings,settingsFile,installer,meter,enginePoll,timing;
 const probe=new AudioProbe();
+let iosBootstrap,helperAdapters,discoverBusy=false;
 let pending=false, scanning=false, previewArm=null, previewSources=new Map();
 const captureActive=()=>state.iosState==='running'||state.androidState==='running';
 const armValid=()=>!settings.nativeOnly&&captureActive()&&previewArm&&previewArm.until>Date.now();
-const state={iosConnected:false,iosDevices:[],iosState:'idle',geometry:null,androidDevices:[],androidState:'idle',metrics:{fps:null,resolution:null},bluetoothDevices:[],bluetoothState:'idle',bluetoothRoute:null,install:null,audioMonitorState:'idle',audioMeter:null,audioOutputs:[],probe:probe.snapshot(),timing:null,notice:'Ready to connect.',profiles:PROFILES};
+const state={iosUSB:{phase:'checking',count:null,detail:'Checking Windows USB devices…'},iosConnected:false,iosDevices:[],iosState:'idle',geometry:null,androidDevices:[],androidState:'idle',metrics:{fps:null,resolution:null},bluetoothDevices:[],bluetoothState:'idle',bluetoothRoute:null,install:null,audioMonitorState:'idle',audioMeter:null,audioOutputs:[],probe:probe.snapshot(),timing:null,notice:'Ready to connect.',profiles:PROFILES};
 const snapshot=()=>({...state,settings:{...settings}});
 function publish(){if(window&&!window.isDestroyed())window.webContents.send('state',snapshot());}
 function notice(message){state.notice=String(message).slice(0,350);publish();}
-function ensureIdle(){if(pending)throw new Error('Please wait for the current connection operation.');}
+function ensureIdle(){if(pending||state.iosUSB.phase==='installing')throw new Error('Please wait for the current connection operation.');}
 async function operation(fn){ensureIdle();pending=true;try{return await fn();}finally{pending=false;publish();}}
 async function saveSettings(){const tmp=settingsFile+'.tmp';await fs.mkdir(path.dirname(settingsFile),{recursive:true});await fs.writeFile(tmp,JSON.stringify(settings,null,2),{mode:0o600});await fs.rename(tmp,settingsFile);}
 function route(name,fn){
@@ -43,8 +45,8 @@ async function pollIOS(){
   if(!ios||!iosSelected||scanning||pending)return;
   scanning=true;
   const client=ios,id=iosSelected;
-  try{const live=await client.status(id);if(ios!==client||iosSelected!==id)return;state.iosState=live.capturing?'running':live.online===false?'disconnected':'idle';state.geometry=live.geometry||null;}
-  catch{if(ios!==client||iosSelected!==id)return;state.iosState='disconnected';state.geometry=null;}
+  try{const live=await client.status(id);if(ios!==client||iosSelected!==id)return;state.iosState=live.online===false?'disconnected':live.capturing?'running':'idle';state.geometry=live.geometry||null;if(live.online===false){iosSelected=null;state.iosDevices=[];previewArm=null;}}
+  catch{if(ios!==client||iosSelected!==id)return;state.iosState='disconnected';state.geometry=null;iosSelected=null;ios=null;state.iosConnected=false;state.iosDevices=[];previewArm=null;}
   finally{scanning=false;publish();}
 }
 function createWindow(){
@@ -84,15 +86,39 @@ app.whenReady().then(async()=>{
   meter.on('meter',m=>{state.audioMeter=m;probe.sample(m);state.probe=probe.snapshot();publish();});
   meter.on('warning',notice);
   for(const [id,key] of [['ios','iosPath'],['android','scrcpyPath']]) {
+    try{if(settings[key])executable(settings[key],ENGINES[id].exe);}catch{settings[key]='';}
     if(!settings[key])settings[key]=await existingEngine(engineBase,id)||'';
   }
-  async function discover(){
-    if(!settings.autoDetect||pending||scanning||iosSelected)return;
-    scanning=true;
+  helperAdapters=nativeAdapters(helper,process.env.LOCALAPPDATA);
+  async function connectNative(port,key){
+    const candidate=new IOSClient({port,key});
+    const devices=await candidate.list();
+    ios=candidate;state.iosConnected=true;state.iosDevices=devices;
+    settings.iosPort=port;await saveSettings();publish();return devices;
+  }
+  iosBootstrap=new IOSBootstrap({...helperAdapters,
+    update:v=>{state.iosUSB=v;publish();},
+    install:async()=>{
+      if(settings.iosPath)return settings.iosPath;
+      try{
+        settings.iosPath=await installer.install('ios',v=>{state.install=v;publish();});
+        await saveSettings();return settings.iosPath;
+      }catch(e){state.install={engine:'ios',phase:'error',received:0,total:ENGINES.ios.size};publish();throw e;}
+    },
+    connect:connectNative
+  });
+  async function discover(force=false){
+    if(discoverBusy||pending||scanning||iosSelected||(!force&&!settings.autoDetect))return;
+    discoverBusy=true;
     try{
-      if(settings.scrcpyPath&&!['starting','running','stopping'].includes(state.androidState)){try{const devices=await android.list(settings.scrcpyPath);if(JSON.stringify(devices)!==JSON.stringify(state.androidDevices)){state.androidDevices=devices;publish();}}catch{}}
-      if(ios&&!iosSelected){try{const devices=await ios.list();if(JSON.stringify(devices)!==JSON.stringify(state.iosDevices)){state.iosDevices=devices;publish();}}catch{}}
-    }finally{scanning=false;}
+      if(ios){try{state.iosDevices=await ios.list();state.iosConnected=true;}catch{ios=null;state.iosConnected=false;state.iosDevices=[];iosBootstrap.reset();}publish();}
+      if(!['starting','running','stopping'].includes(state.androidState)){
+        await iosBootstrap.tick({force,enabled:settings.autoDetect,path:settings.iosPath,connected:state.iosConnected,devices:state.iosDevices});
+      }
+      if(settings.autoDetect&&settings.scrcpyPath&&!['starting','running','stopping'].includes(state.androidState)){
+        try{const devices=await android.list(settings.scrcpyPath);if(JSON.stringify(devices)!==JSON.stringify(state.androidDevices)){state.androidDevices=devices;publish();}}catch{}
+      }
+    }finally{discoverBusy=false;}
   }
   android.on('status',s=>{state.androidState=s;publish();});
   android.on('metrics',m=>{state.metrics={...m};publish();});
@@ -127,17 +153,20 @@ app.whenReady().then(async()=>{
     if(typeof changes.autoDetect==='boolean')settings.autoDetect=changes.autoDetect;
     await saveSettings();publish();return {...settings};
   });
+  route('ios:autoConnect',async()=>{if(discoverBusy||pending||iosSelected)return false;await discover(true);return true;});
+  route('ios:drivers',()=>operation(async()=>{if(!settings.iosPath)throw new Error('Connect iPhone first to prepare the capture components.');await helperAdapters.driver(settings.iosPath);notice('Complete the Windows driver prompts, unlock the iPhone, then retry.');return true;}));
   route('setup:install',id=>operation(async()=>{
+    if(iosBootstrap.busy)throw new Error('Automatic iPhone connection is in progress.');
     if(!Object.hasOwn(ENGINES,id))throw new Error('Unknown engine.');
     if(iosSelected||['starting','running','stopping'].includes(state.androidState))throw new Error('Stop active capture before installing an engine.');
     const spec=ENGINES[id];
-    const answer=await dialog.showMessageBox(window,{type:'question',title:'Install official portable engine',message:'Download '+spec.name+' '+spec.version+'?',detail:'Official GitHub release · '+Math.ceil(spec.size/1000000)+' MB. ScreenMir verifies its SHA-256 and extracts it to your local user folder. No drivers or administrator changes are made.',buttons:['Cancel','Download and install'],defaultId:1,cancelId:0});
+    const answer=await dialog.showMessageBox(window,{type:'question',title:'Install official portable engine',message:'Prepare '+(id==='ios'?'iPhone':'Android')+' capture?',detail:'Verified capture components · '+Math.ceil(spec.size/1000000)+' MB. ScreenMir verifies its SHA-256 and extracts it to your local user folder. No drivers or administrator changes are made.',buttons:['Cancel','Download and install'],defaultId:1,cancelId:0});
     if(answer.response!==1)return false;
     const key=id==='ios'?'iosPath':'scrcpyPath';
     try{
       settings[key]=await installer.install(id,v=>{state.install=v;publish();});
       state.install={engine:id,phase:'complete',received:spec.size,total:spec.size};await saveSettings();
-      notice(spec.name+' is ready. '+(id==='ios'?'Launch the engine, then finish its device and API setup.':'Authorize your phone and refresh devices.'));
+      notice((id==='ios'?'iPhone':'Android')+' capture component ready. '+(id==='ios'?'Return to Studio and connect your phone.':'Authorize your phone and refresh devices.'));
       return true;
     }catch(error){state.install={engine:id,phase:'error',received:0,total:spec.size};throw error;}
   }));
@@ -152,7 +181,7 @@ app.whenReady().then(async()=>{
     const file=executable(settings.iosPath,'iPhoneMirror.exe');
     const child=spawn(file,[],{cwd:path.dirname(file),shell:false,detached:true,stdio:'ignore'});
     await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject);});
-    child.unref();notice('Mirract launched. Complete its USB trust and local API setup.');return true;
+    child.unref();notice('Native recovery window opened. Complete any driver or device trust prompts.');return true;
   }));
   route('audio:listOutputs',()=>operation(async()=>{state.audioOutputs=await meter.list();return state.audioOutputs;}));
   route('audio:startMonitor',(id='')=>operation(async()=>{
@@ -193,20 +222,20 @@ app.whenReady().then(async()=>{
   route('setup:openLink',async(name)=>{if(!Object.hasOwn(urls,name))throw new Error('Unknown link.');await shell.openExternal(urls[name]);});
   route('ios:connect',async(port,key)=>operation(async()=>{
     if(iosSelected)throw new Error('Detach the current iOS session before changing its API connection.');
-    const candidate=new IOSClient({port,key});const devices=await candidate.list();
-    ios=candidate;state.iosConnected=true;state.iosDevices=devices;settings.iosPort=port;await saveSettings();notice('Connected to the local iOS engine.');return devices;
+    if(iosBootstrap.busy)throw new Error('Automatic connection is in progress.');
+    const devices=await connectNative(port,key);notice('Connected to the local iOS engine.');return devices;
   }));
-  route('ios:list',()=>operation(async()=>{if(!ios)throw new Error('Connect the local iOS API in Setup.');state.iosDevices=await ios.list();return state.iosDevices;}));
+  route('ios:list',()=>operation(async()=>{if(!ios)throw new Error('Connect your iPhone first.');state.iosDevices=await ios.list();return state.iosDevices;}));
   route('ios:start',id=>operation(async()=>{
-    if(!ios)throw new Error('Connect the iOS engine in Setup.');
+    if(!ios)throw new Error('Connect your iPhone first.');
     if(state.androidState==='starting'||state.androidState==='running')throw new Error('Stop the Android session before opening iOS.');
     if(iosSelected&&iosSelected!==id)throw new Error('Detach the existing iOS session first.');
-    if(!state.iosDevices.some(d=>d.id===id))throw new Error('Refresh and select an available device.');
+    if(!state.iosDevices.some(d=>d.id===id&&d.online!==false))throw new Error('Refresh and select an available device.');
     state.iosState='starting';publish();
     try{const live=await ios.start(id);iosSelected=id;state.iosState='running';state.geometry=live.geometry||null;notice('Native iOS preview is open. Add that window in OBS.');return live;}catch(e){state.iosState='error';throw e;}
   }));
   route('ios:snapshot',()=>operation(async()=>{if(!ios||!iosSelected||state.iosState!=='running')throw new Error('Open an active iOS capture first.');return ios.screenshot(iosSelected);}));
-  route('ios:detach',()=>{ensureIdle();previewArm=null;iosSelected=null;state.iosState='idle';state.geometry=null;notice('Detached from ScreenMir only. Stop mirroring in the Mirract native window when finished.');});
+  route('ios:detach',()=>{ensureIdle();previewArm=null;iosSelected=null;state.iosState='idle';state.geometry=null;notice('Detached from ScreenMir only. Stop mirroring in the native capture window when finished.');});
   route('android:list',()=>operation(async()=>{state.androidDevices=await android.list(settings.scrcpyPath);return state.androidDevices;}));
   route('android:start',id=>operation(async()=>{
     if(iosSelected)throw new Error('Detach the iOS session before opening Android.');
@@ -222,7 +251,7 @@ app.whenReady().then(async()=>{
     if(result.canceled)return false;
     await fs.writeFile(result.filePath,JSON.stringify({appVersion:app.getVersion(),createdAt:new Date().toISOString(),mode:safeMode,...report(checks),continuityProbe:probe.snapshot().mode===safeMode?probe.snapshot():null},null,2),'utf8');notice('Audio compatibility report saved.');return true;
   });
-  iosPoll=setInterval(pollIOS,2000);iosPoll.unref();enginePoll=setInterval(discover,5000);enginePoll.unref();createWindow();
+  iosPoll=setInterval(pollIOS,2000);iosPoll.unref();enginePoll=setInterval(()=>void discover(),3500);enginePoll.unref();createWindow();void discover();
 });
 app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',()=>{clearInterval(iosPoll);clearInterval(enginePoll);timing?.stop();installer?.cancel();meter?.stop();android?.stop();bluetooth?.disconnect();});
