@@ -4,13 +4,14 @@ const path=require('node:path');
 const fs=require('node:fs/promises');
 const {IOSClient}=require('./core/ios');
 const {IOSBootstrap,nativeAdapters}=require('./core/ios-bootstrap');
+const {IOSDriverSetup,driverProtocol,driverExecutable,safeDetail}=require('./core/ios-driver');
 const {AndroidEngine}=require('./core/android');
 const {BluetoothBridge}=require('./core/bluetooth');
 const {PROFILES,AUDIO_POLICIES,AUDIO_CODECS,AUDIO_BUFFERS,AUDIO_BITRATES}=require('./core/profiles');
 const {AudioProbe}=require('./core/audio-probe');
 const {TimingServer,interfaces,summarizeLatency}=require('./core/latency');
 const {report}=require('./core/diagnostic');
-const {EngineInstaller,ENGINES,existingEngine}=require('./core/engine-installer');
+const {EngineInstaller,ENGINES,existingEngine,inside}=require('./core/engine-installer');
 const {AudioMonitor}=require('./core/audio-monitor');
 const {run,executable}=require('./core/process');
 const {spawn}=require('node:child_process');
@@ -24,15 +25,16 @@ const urls={
 };
 let window,ios,iosSelected,iosPoll,android,bluetooth,settings,settingsFile,installer,meter,enginePoll,timing;
 const probe=new AudioProbe();
-let iosBootstrap,helperAdapters,discoverBusy=false;
+let iosBootstrap,helperAdapters,driverSetup,discoverBusy=false;
+let iosMisses=0;
 let pending=false, scanning=false, previewArm=null, previewSources=new Map();
 const captureActive=()=>state.iosState==='running'||state.androidState==='running';
 const armValid=()=>!settings.nativeOnly&&captureActive()&&previewArm&&previewArm.until>Date.now();
-const state={iosUSB:{phase:'checking',count:null,detail:'Checking Windows USB devices…'},iosConnected:false,iosDevices:[],iosState:'idle',geometry:null,androidDevices:[],androidState:'idle',metrics:{fps:null,resolution:null},bluetoothDevices:[],bluetoothState:'idle',bluetoothRoute:null,install:null,audioMonitorState:'idle',audioMeter:null,audioOutputs:[],probe:probe.snapshot(),timing:null,notice:'Ready to connect.',profiles:PROFILES};
+const state={iosDriver:{phase:'idle',detail:'Connect an iPhone to check Windows USB support.',appleReady:null,filterReady:null,devices:[]},iosError:null,iosUSB:{phase:'checking',count:null,detail:'Checking Windows USB devices…'},iosConnected:false,iosDevices:[],iosState:'idle',geometry:null,androidDevices:[],androidState:'idle',metrics:{fps:null,resolution:null},bluetoothDevices:[],bluetoothState:'idle',bluetoothRoute:null,install:null,audioMonitorState:'idle',audioMeter:null,audioOutputs:[],probe:probe.snapshot(),timing:null,notice:'Ready to connect.',profiles:PROFILES};
 const snapshot=()=>({...state,settings:{...settings}});
 function publish(){if(window&&!window.isDestroyed())window.webContents.send('state',snapshot());}
 function notice(message){state.notice=String(message).slice(0,350);publish();}
-function ensureIdle(){if(pending||state.iosUSB.phase==='installing')throw new Error('Please wait for the current connection operation.');}
+function ensureIdle(){if(pending||driverSetup?.mutating||state.iosUSB.phase==='installing')throw new Error('Please wait for the current connection operation.');}
 async function operation(fn){ensureIdle();pending=true;try{return await fn();}finally{pending=false;publish();}}
 async function saveSettings(){const tmp=settingsFile+'.tmp';await fs.mkdir(path.dirname(settingsFile),{recursive:true});await fs.writeFile(tmp,JSON.stringify(settings,null,2),{mode:0o600});await fs.rename(tmp,settingsFile);}
 function route(name,fn){
@@ -45,8 +47,14 @@ async function pollIOS(){
   if(!ios||!iosSelected||scanning||pending)return;
   scanning=true;
   const client=ios,id=iosSelected;
-  try{const live=await client.status(id);if(ios!==client||iosSelected!==id)return;state.iosState=live.online===false?'disconnected':live.capturing?'running':'idle';state.geometry=live.geometry||null;if(live.online===false){iosSelected=null;state.iosDevices=[];previewArm=null;}}
-  catch{if(ios!==client||iosSelected!==id)return;state.iosState='disconnected';state.geometry=null;iosSelected=null;ios=null;state.iosConnected=false;state.iosDevices=[];previewArm=null;}
+  try{
+    const live=await client.status(id);if(ios!==client||iosSelected!==id)return;
+    if(live.online===false||live.capturing!==true)throw new Error('Capture is no longer confirmed.');
+    iosMisses=0;state.iosState='running';state.geometry=live.geometry||null;
+  }catch{
+    if(ios!==client||iosSelected!==id)return;
+    if(++iosMisses>=3){state.iosState='disconnected';state.iosError={code:'CAPTURE_INTERRUPTED',detail:'Capture stopped. Automatic connection checks are paused. Close the native preview, reconnect the unlocked phone, then refresh.'};state.geometry=null;iosSelected=null;previewArm=null;}
+  }
   finally{scanning=false;publish();}
 }
 function createWindow(){
@@ -63,6 +71,7 @@ function createWindow(){
     callback({video:grant.source});
   });
   window.loadFile(path.join(__dirname,'ui','index.html'));
+  window.on('close',e=>{if(driverSetup?.mutating){e.preventDefault();notice('Wait for the Windows driver transaction to finish before closing ScreenMir.');}});
   window.on('closed',()=>{window=null;});
 }
 app.whenReady().then(async()=>{
@@ -90,6 +99,15 @@ app.whenReady().then(async()=>{
     if(!settings[key])settings[key]=await existingEngine(engineBase,id)||'';
   }
   helperAdapters=nativeAdapters(helper,process.env.LOCALAPPDATA);
+  driverSetup=new IOSDriverSetup({
+    protocol:driverProtocol(helper),
+    verified:async file=>{
+      const cached=await existingEngine(engineBase,'ios');if(!cached||path.resolve(cached).toLowerCase()!==path.resolve(file).toLowerCase())return false;
+      const candidate=await driverExecutable(file);const root=await fs.realpath(path.join(engineBase,'ios-'+ENGINES.ios.version));
+      const real=await fs.realpath(candidate);return inside(root,real);
+    },
+    update:v=>{state.iosDriver=v;publish();}
+  });
   async function connectNative(port,key){
     const candidate=new IOSClient({port,key});
     const devices=await candidate.list();
@@ -97,6 +115,7 @@ app.whenReady().then(async()=>{
     settings.iosPort=port;await saveSettings();publish();return devices;
   }
   iosBootstrap=new IOSBootstrap({...helperAdapters,
+    driver:async()=>{ /* Integrated ScreenMir readiness panel replaces automatic external window. */ },
     update:v=>{state.iosUSB=v;publish();},
     install:async()=>{
       if(settings.iosPath)return settings.iosPath;
@@ -108,12 +127,15 @@ app.whenReady().then(async()=>{
     connect:connectNative
   });
   async function discover(force=false){
-    if(discoverBusy||pending||scanning||iosSelected||(!force&&!settings.autoDetect))return;
+    if(discoverBusy||pending||scanning||iosSelected||(!force&&(!settings.autoDetect||['error','disconnected'].includes(state.iosState))))return;
     discoverBusy=true;
     try{
       if(ios){try{state.iosDevices=await ios.list();state.iosConnected=true;}catch{ios=null;state.iosConnected=false;state.iosDevices=[];iosBootstrap.reset();}publish();}
       if(!['starting','running','stopping'].includes(state.androidState)){
         await iosBootstrap.tick({force,enabled:settings.autoDetect,path:settings.iosPath,connected:state.iosConnected,devices:state.iosDevices});
+        if(settings.iosPath&&(state.iosUSB.count>0||state.iosDevices.some(d=>d.transport==='usb'&&d.online!==false))){
+          if(force||driverSetup.state.phase==='idle')await driverSetup.diagnose(settings.iosPath,{force:true});
+        }else if(state.iosUSB.count===0&&!['restart','replug'].includes(driverSetup.state.phase))driverSetup.reset();
       }
       if(settings.autoDetect&&settings.scrcpyPath&&!['starting','running','stopping'].includes(state.androidState)){
         try{const devices=await android.list(settings.scrcpyPath);if(JSON.stringify(devices)!==JSON.stringify(state.androidDevices)){state.androidDevices=devices;publish();}}catch{}
@@ -154,7 +176,18 @@ app.whenReady().then(async()=>{
     await saveSettings();publish();return {...settings};
   });
   route('ios:autoConnect',async()=>{if(discoverBusy||pending||iosSelected)return false;await discover(true);return true;});
-  route('ios:drivers',()=>operation(async()=>{if(!settings.iosPath)throw new Error('Connect iPhone first to prepare the capture components.');await helperAdapters.driver(settings.iosPath);notice('Complete the Windows driver prompts, unlock the iPhone, then retry.');return true;}));
+  route('ios:drivers',()=>operation(async()=>{if(!settings.iosPath)throw new Error('Connect iPhone first to prepare the capture components.');if(iosSelected)throw new Error('Detach capture before checking drivers.');return driverSetup.diagnose(settings.iosPath,{force:true});}));
+  route('ios:driverInstall',id=>operation(async()=>{
+    if(iosSelected||['starting','running','stopping'].includes(state.androidState))throw new Error('Stop capture before installing Windows drivers.');
+    if(driverSetup.busy)throw new Error('Wait for the current driver check to finish.');
+    if(typeof id!=='string'||!driverSetup.records.has(id))throw new Error('Refresh and select the connected iPhone first.');
+    const answer=await dialog.showMessageBox(window,{type:'warning',title:'ScreenMir • Windows driver setup',message:'Install the recommended drivers for the selected iPhone?',detail:'This may download Apple Mobile Device Support from Apple, install a signed per-device capture filter, and request Windows administrator approval. Your phone may temporarily disconnect. No other device is selected, no system restart is automatic, and no parent driver is replaced without separate confirmation.',buttons:['Cancel','Install recommended drivers'],defaultId:1,cancelId:0});
+    if(answer.response!==1)return false;
+    const result=await driverSetup.install(settings.iosPath,id);
+    if(result.phase==='ready'){state.iosError=null;state.iosState='idle';notice('Windows driver checks passed. Return to Studio and open capture.');}
+    return result;
+  }));
+  route('ios:driverRecovery',()=>operation(async()=>{if(!settings.iosPath)throw new Error('Connect iPhone first to prepare capture.');if(iosSelected||driverSetup.busy)throw new Error('Stop capture or wait for driver checks.');await helperAdapters.driver(settings.iosPath);notice('Advanced vendor driver recovery opened. Review its prompts before making changes.');return true;}));
   route('setup:install',id=>operation(async()=>{
     if(!Object.hasOwn(ENGINES,id))throw new Error('Unknown engine.');
     if(iosBootstrap.busy)throw new Error('Automatic iPhone connection is in progress.');
@@ -226,17 +259,26 @@ app.whenReady().then(async()=>{
     if(iosBootstrap.busy)throw new Error('Automatic connection is in progress.');
     const devices=await connectNative(port,key);notice('Connected to the local iOS engine.');return devices;
   }));
-  route('ios:list',()=>operation(async()=>{if(!ios)throw new Error('Connect your iPhone first.');state.iosDevices=await ios.list();return state.iosDevices;}));
+  route('ios:list',()=>operation(async()=>{if(!ios)throw new Error('Connect your iPhone first.');try{state.iosDevices=await ios.list();}catch(e){ios=null;state.iosConnected=false;state.iosDevices=[];iosBootstrap.reset();throw e;}if(!iosSelected&&settings.iosPath&&state.iosDevices.some(d=>d.transport==='usb'&&d.online!==false))await driverSetup.diagnose(settings.iosPath,{force:true});return state.iosDevices;}));
   route('ios:start',id=>operation(async()=>{
     if(!ios)throw new Error('Connect your iPhone first.');
+    if(discoverBusy||driverSetup.busy)throw new Error('Wait for the current USB check to finish, then retry.');
     if(state.androidState==='starting'||state.androidState==='running')throw new Error('Stop the Android session before opening iOS.');
     if(iosSelected&&iosSelected!==id)throw new Error('Detach the existing iOS session first.');
     if(!state.iosDevices.some(d=>d.id===id&&d.online!==false))throw new Error('Refresh and select an available device.');
-    state.iosState='starting';publish();
-    try{const live=await ios.start(id);iosSelected=id;state.iosState='running';state.geometry=live.geometry||null;notice('Native iOS preview is open. Add that window in OBS.');return live;}catch(e){state.iosState='error';throw e;}
+    state.iosState='starting';state.iosError=null;publish();
+    try{
+      const selected=state.iosDevices.find(d=>d.id===id);
+      if(selected.transport==='usb'&&settings.iosPath){
+        const readiness=driverSetup.state.phase==='ready'&&driverSetup.engine===settings.iosPath?driverSetup.state:await driverSetup.diagnose(settings.iosPath,{force:false});
+        if(readiness.phase!=='ready')throw Object.assign(new Error(readiness.detail+' Open Windows driver setup in ScreenMir.'),{code:'DRIVER_SETUP'});
+      }
+      const live=await ios.start(id);iosSelected=id;iosMisses=0;state.iosState='running';state.geometry=live.geometry||null;notice('Native iOS preview is open. Add that window in OBS.');return live;
+    }catch(e){state.iosState='error';state.iosError={code:typeof e.code==='string'?e.code:'CAPTURE_FAILED',detail:safeDetail(e.message,[...driverSetup.records.values()])};publish();throw new Error(state.iosError.detail);}
+
   }));
   route('ios:snapshot',()=>operation(async()=>{if(!ios||!iosSelected||state.iosState!=='running')throw new Error('Open an active iOS capture first.');return ios.screenshot(iosSelected);}));
-  route('ios:detach',()=>{ensureIdle();previewArm=null;iosSelected=null;state.iosState='idle';state.geometry=null;notice('Detached from ScreenMir only. Stop mirroring in the native capture window when finished.');});
+  route('ios:detach',()=>{ensureIdle();previewArm=null;iosSelected=null;state.iosState='idle';state.iosError=null;state.geometry=null;notice('Detached from ScreenMir only. Stop mirroring in the native capture window when finished.');});
   route('android:list',()=>operation(async()=>{state.androidDevices=await android.list(settings.scrcpyPath);return state.androidDevices;}));
   route('android:start',id=>operation(async()=>{
     if(iosSelected)throw new Error('Detach the iOS session before opening Android.');
@@ -255,4 +297,4 @@ app.whenReady().then(async()=>{
   iosPoll=setInterval(pollIOS,2000);iosPoll.unref();enginePoll=setInterval(()=>void discover(),3500);enginePoll.unref();createWindow();void discover();
 });
 app.on('window-all-closed',()=>app.quit());
-app.on('before-quit',()=>{clearInterval(iosPoll);clearInterval(enginePoll);timing?.stop();installer?.cancel();meter?.stop();android?.stop();bluetooth?.disconnect();});
+app.on('before-quit',event=>{if(driverSetup?.mutating){event.preventDefault();notice('Wait for the Windows driver transaction to finish.');return;}clearInterval(iosPoll);clearInterval(enginePoll);timing?.stop();installer?.cancel();meter?.stop();android?.stop();bluetooth?.disconnect();});

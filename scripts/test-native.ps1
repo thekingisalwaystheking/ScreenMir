@@ -34,6 +34,15 @@ try {
     $fake = Join-Path $root 'iPhoneMirror.exe'
     $connection = & $helper ios-api 17890 $fake | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $connection.ready -ne $false -or $connection.key) { throw 'Unverified API connection must not return credentials' }
+    $fixture = Join-Path $root 'fixture'
+    dotnet publish test/fixtures/DriverProtocolFixture/DriverProtocolFixture.csproj -c Release -r win-x64 --self-contained false -o $fixture
+    if ($LASTEXITCODE -ne 0) { throw 'Driver protocol fixture build failed' }
+    $driver = Join-Path $fixture 'iPhoneMirror.Driver.exe'
+    $statuses = @(& $helper ios-driver $driver diagnose 'unused' | ForEach-Object { $_ | ConvertFrom-Json })
+    if ($LASTEXITCODE -ne 0 -or $statuses[-1].Stage -ne 'Result' -or -not $statuses[-1].Environment.AppleReady) { throw 'Headless driver readiness protocol failed' }
+    $prepare = @(& $helper ios-driver $driver prepare 'TEST123' | ForEach-Object { $_ | ConvertFrom-Json })
+    if ($LASTEXITCODE -ne 0 -or $prepare[-1].Stage -ne 'Replug') { throw 'Headless driver preparation protocol failed' }
+    Write-Host 'Current-user driver protocol passed with non-mutating fixture.'
     Write-Host 'Windows USB detection and loopback credential guard passed.'
     Write-Host 'Native archive extraction, traversal rejection, and audio meter schema and endpoint enumeration passed.'
 } finally { Remove-Item $root -Recurse -Force }

@@ -8,6 +8,7 @@ static void Emit(object data) {
     Console.Out.Flush();
 }
 try {
+    if(args.Length==4&&args[0]=="ios-driver")return await IOSDriver.Run(args[1],args[2],args[3]);
     if(args.Length==1&&args[0]=="ios-probe"){Emit(IOSConnection.Probe());return 0;}
     if(args.Length==3&&args[0]=="ios-api"&&int.TryParse(args[1],out var apiPort)){Emit(IOSConnection.Api(apiPort,args[2]));return 0;}
     if(args.Length==3&&args[0]=="extract") { SafeArchive.Extract(args[1],args[2]);return 0; }

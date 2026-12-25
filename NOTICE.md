@@ -10,3 +10,5 @@ ScreenMir is an original desktop application released under GPL-3.0-only. It int
 - OBS Studio: independent GPL-2.0-or-later application, not bundled.
 
 
+
+ScreenMir’s own driver setup panel invokes the pinned native driver component through its documented first-run IPC; the original signed driver installers, licensing and publisher identity are preserved. The optional advanced recovery interface is supplied by the upstream component.

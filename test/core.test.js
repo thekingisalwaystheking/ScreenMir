@@ -28,17 +28,23 @@ test('iOS API uses authenticated loopback and documented capture sequence',async
  await fixture((req,res)=>{
   assert.equal(req.headers['x-api-key'],'test-key');paths.push(req.method+' '+req.url);
   if(req.url.endsWith('/devices'))return json(res,{devices:[{id:'ios:usb/1',name:'Test iPhone',connection:'usb'}]});
-  if(req.url.endsWith('/prepare')){let data='';req.on('data',b=>data+=b);req.on('end',()=>{assert.deepEqual(JSON.parse(data),{enableControl:false});json(res,{capturing:true});});return;}
   if(req.url.endsWith('/status'))return json(res,{capturing:true,online:true,geometry:{width:1920,height:1080}});
   if(req.url.endsWith('/window/open'))return json(res,{opened:true});
   json(res,{},404);
  },async port=>{
   const c=new IOSClient({port,key:'test-key'});const devices=await c.list();assert.equal(devices[0].id,'ios:usb/1');assert.equal((await c.start(devices[0].id)).geometry.width,1920);
  });
- assert.deepEqual(paths,['GET /api/v1/devices','POST /api/v1/devices/ios%3Ausb%2F1/prepare','GET /api/v1/devices/ios%3Ausb%2F1/status','POST /api/v1/devices/ios%3Ausb%2F1/window/open']);
+ assert.deepEqual(paths,['GET /api/v1/devices','POST /api/v1/devices/ios%3Ausb%2F1/window/open','GET /api/v1/devices/ios%3Ausb%2F1/status']);
 });
-test('iOS refuses to claim success when prepare needs device action',async()=>fixture((req,res)=>json(res,{actionRequired:'trust-device'}),async port=>assert.rejects(new IOSClient({port,key:'x'}).start('phone'),/Complete/)));
-test('iOS rejects false capture and refuses to open window',async()=>fixture((req,res)=>{assert(!req.url.endsWith('window/open'));json(res,{capturing:false});},async port=>assert.rejects(new IOSClient({port,key:'x'}).start('phone'),/not confirmed/)));
+test('iOS preserves device preparation error codes and useful details without retrying window open',async()=>{
+ let requests=0;await fixture((req,res)=>{requests++;json(res,{error:{code:'DEVICE_NOT_READY',message:'USB capture unavailable. Device needs Trust.'}},409);},async port=>assert.rejects(new IOSClient({port,key:'x'}).start('phone'),e=>e.code==='DEVICE_NOT_READY'&&/needs Trust/.test(e.message)));assert.equal(requests,1);
+});
+test('iOS waits for actual streaming after one direct preview request',async()=>{
+ let opens=0,polls=0;await fixture((req,res)=>{if(req.url.endsWith('/window/open')){opens++;return json(res,{opened:true});}assert(req.url.endsWith('/status'));json(res,{capturing:++polls===3,online:true});},async port=>assert.equal((await new IOSClient({port,key:'x',captureAttempts:4,wait:async()=>{}}).start('phone')).capturing,true));assert.equal(opens,1);assert.equal(polls,3);
+});
+test('iOS stops polling after bounded false capture, never opens again',async()=>{
+ let opens=0,polls=0;await fixture((req,res)=>{if(req.url.endsWith('/window/open')){opens++;return json(res,{opened:true});}polls++;json(res,{capturing:false});},async port=>assert.rejects(new IOSClient({port,key:'x',captureAttempts:2,wait:async()=>{}}).start('phone'),/not confirmed/));assert.equal(opens,1);assert.equal(polls,2);
+});
 test('iOS authentication, bad JSON, redirect and PNG validation',async()=>{
  await fixture((req,res)=>json(res,{},401),async port=>assert.rejects(new IOSClient({port,key:'x'}).list(),/key rejected/));
  await fixture((req,res)=>{res.statusCode=302;res.setHeader('Location','http://example.invalid');res.end();},async port=>assert.rejects(new IOSClient({port,key:'x'}).list(),/302/));

@@ -8,7 +8,7 @@
 
 A free, local-first Windows workspace for bringing iPhone and Android gameplay to your PC and OBS.
 
-[**Download ScreenMir v0.3.1**](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.3.1) · [Quick start](#quick-start) · [Compatibility](#connection-and-feature-compatibility) · [Contribute](CONTRIBUTING.md)
+[**Download ScreenMir v0.3.2**](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.3.2) · [Quick start](#quick-start) · [Compatibility](#connection-and-feature-compatibility) · [Contribute](CONTRIBUTING.md)
 
 Windows 10 2004+ / Windows 11 · x64 · GPL-3.0-only · Development prerelease
 
@@ -22,18 +22,18 @@ Windows 10 2004+ / Windows 11 · x64 · GPL-3.0-only · Development prerelease
 
 | Windows x64 | File | Package |
 | :--- | :--- | ---: |
-| **Installer** — recommended | [ScreenMir-Setup-0.3.1-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.3.1/ScreenMir-Setup-0.3.1-x64.exe) | x64 |
-| **Portable** — launch without installing ScreenMir | [ScreenMir-Portable-0.3.1-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.3.1/ScreenMir-Portable-0.3.1-x64.exe) | x64 |
-| **Verification** | [SHA256SUMS.txt](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.3.1/SHA256SUMS.txt) | — |
+| **Installer** — recommended | [ScreenMir-Setup-0.3.2-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.3.2/ScreenMir-Setup-0.3.2-x64.exe) | x64 |
+| **Portable** — launch without installing ScreenMir | [ScreenMir-Portable-0.3.2-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.3.2/ScreenMir-Portable-0.3.2-x64.exe) | x64 |
+| **Verification** | [SHA256SUMS.txt](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.3.2/SHA256SUMS.txt) | — |
 
-[Release notes](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.3.1) · [Windows build and verification](https://github.com/thekingisalwaystheking/ScreenMir/actions/workflows/windows.yml)
+[Release notes](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.3.2) · [Windows build and verification](https://github.com/thekingisalwaystheking/ScreenMir/actions/workflows/windows.yml)
 
 Both downloads use the same application source. The portable executable still needs the native mirroring engines and any device drivers required by those engines. The iPhone capture component is automatically downloaded once after a USB device is detected (approximately 319 MB), with SHA-256 verification. Android components can be prepared on request.
 
 The EXEs are currently unsigned. Windows may identify them as an unknown publisher. Verify the published hashes, do not bypass unexplained security warnings, and only install software from sources you trust. Example checksum verification:
 
 ```powershell
-Get-FileHash .\ScreenMir-Setup-0.3.1-x64.exe -Algorithm SHA256
+Get-FileHash .\ScreenMir-Setup-0.3.2-x64.exe -Algorithm SHA256
 ```
 
 ## Designed for mobile creators
@@ -128,8 +128,8 @@ Export measurements locally and use the same method for comparable tests. See [h
 
 1. Open ScreenMir Studio and connect your unlocked iPhone with a data-capable USB cable.
 2. ScreenMir detects normal Apple mobile USB devices independently of its native capture service, prepares the verified component once, starts the service, and connects automatically. No API key or executable selection is required for the normal flow.
-3. Accept **Trust This Computer** if iOS asks. A media/photos permission prompt alone does not establish device trust. No iPhone app, configuration profile or Developer Mode is required for ordinary USB video mirroring. If Windows lacks compatible capture drivers, follow the one-time Windows driver setup and approve its prompts. Device binding may still be required by the native service.
-4. Once the device is ready, click **Open capture** and select the native preview in OBS. Native-only mode avoids a second capture hop. The driver recovery window and native preview can be supplied by the dependency; the normal ScreenMir setup does not expose its name or manual API configuration.
+3. Accept **Trust This Computer** if iOS asks. A media/photos permission prompt alone does not establish device trust. No iPhone app, configuration profile or Developer Mode is required for ordinary USB video mirroring. If Windows lacks compatible drivers, open **Setup → ScreenMir driver setup**, select the detected iPhone and click **Install recommended drivers**. Approve Windows prompts. Replug or restart only when requested.
+4. Once the device is ready, click **Open capture** and select the native preview in OBS. Native-only mode avoids a second capture hop. Both Apple USB support and the capture filter must report ready. The integrated driver panel uses the approved headless driver component; optional vendor recovery and the native preview remain separate. If capture fails, Studio shows the actual available error code and pauses automatic checks. Close any previous native preview, reconnect the unlocked phone, refresh, then retry. If Trust prompts keep appearing, close ScreenMir and exit its native service from the Windows notification area, unplug, and restart Windows before trying again. Do not reinstall healthy drivers repeatedly.
 
 If the phone is not detected, try another data-capable cable or USB port and check [Apple Devices on Windows](https://support.apple.com/en-in/108643). Advanced recovery is available in Setup. Physical iPhone testing is still required.
 
@@ -248,6 +248,6 @@ ScreenMir's original source is licensed under [GPL-3.0-only](LICENSE). It integr
 
 **Free local capture, built for creators.**
 
-[Download ScreenMir](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.3.1) · [Report an issue](https://github.com/thekingisalwaystheking/ScreenMir/issues)
+[Download ScreenMir](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.3.2) · [Report an issue](https://github.com/thekingisalwaystheking/ScreenMir/issues)
 
 </div>

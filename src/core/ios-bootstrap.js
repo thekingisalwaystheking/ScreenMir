@@ -37,7 +37,7 @@ class IOSBootstrap {
       this.state={...this.state,count};
       if(count===0&&previous!==0)this.reset();
       const usb=devices.filter(d=>d.online!==false&&d.transport==='usb');
-      if(connected&&usb.length){this.set('ready','iPhone ready via USB. Select Open capture.');return;}
+      if(connected&&usb.length){this.set('ready','iPhone detected via USB. Checking capture readiness.');return;}
       if(!force&&!enabled){this.set('paused','Automatic connection is disabled. Select Connect iPhone to retry.');return;}
       if(!force&&count===0&&!connected){this.set('unplugged','Connect your unlocked iPhone with a data-capable USB cable.');return;}
       if(!force&&count===null&&!connected){this.set('unknown','Windows USB detection is unavailable. Select Connect iPhone to retry.');return;}
@@ -60,7 +60,7 @@ class IOSBootstrap {
           await this.launchEngine(enginePath);this.launchedAt=this.clock();
         }
         const waiting=this.clock()-this.launchedAt<30000;
-        this.set(waiting?'connecting':'needs-action',waiting?'Starting the local iPhone capture service…':'The capture service has not connected. Complete Windows driver setup, then retry.');
+        this.set(waiting?'connecting':'needs-action',waiting?'Starting the local iPhone capture service…':'The capture service has not connected. Open Windows driver setup in ScreenMir, then retry.');
         if(!waiting&&!this.driverOpened&&count>0){this.driverOpened=true;try{await this.driver(enginePath);}catch{}}
         return;
       }
