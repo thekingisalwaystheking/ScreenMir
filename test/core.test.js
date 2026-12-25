@@ -56,3 +56,41 @@ test('run uses no shell and returns bounded stdout',async()=>{
  await assert.rejects(run(process.execPath,['-e','setTimeout(()=>{},5000)'],{timeout:100}),/timed out/);
  await assert.rejects(run(process.execPath,['-e','console.log("x".repeat(10000))'],{limit:100}),/exceeded/);
 });
+const {downloadPinned,trustedURL,findExecutable,existingEngine,ENGINES}=require('../src/core/engine-installer');
+const {parseMeter}=require('../src/core/audio-monitor');
+const fs=require('node:fs/promises');const os=require('node:os');const path=require('node:path');const {createHash}=require('node:crypto');
+test('pinned portable downloader verifies SHA-256, rejects bad packages and removes failed output',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'screenmir-'));
+ try{
+  const data=Buffer.from('valid fixture');const spec={url:'https://github.com/example/engine.zip',size:data.length,sha256:createHash('sha256').update(data).digest('hex')};
+  const file=path.join(dir,'engine.zip');const fetcher=async()=>new Response(data);
+  assert.equal(await downloadPinned(spec,file,{fetcher}),data.length);assert.deepEqual(await fs.readFile(file),data);await fs.unlink(file);
+  await assert.rejects(downloadPinned({...spec,sha256:'0'.repeat(64)},file,{fetcher}),/SHA-256/);await assert.rejects(fs.stat(file));
+  await assert.rejects(downloadPinned({...spec,size:data.length-1},file,{fetcher}),/exceeds/);await assert.rejects(fs.stat(file));
+  await assert.rejects(downloadPinned(spec,file,{fetcher:async()=>new Response(null,{status:302,headers:{Location:'http://evil.invalid/download'}})}),/approved/);
+  assert.throws(()=>trustedURL('https://github.com.evil.invalid/x'));
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+test('engine discovery requires correct executable and pinned install metadata',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'screenmir-'));
+ try{
+  const root=path.join(dir,'android-'+ENGINES.android.version);await fs.mkdir(root);
+  const exe=path.join(root,'scrcpy.exe');await fs.writeFile(exe,'fixture');await fs.writeFile(path.join(root,'adb.exe'),'fixture');
+  assert.equal(await findExecutable(root,'scrcpy.exe'),exe);
+  await fs.writeFile(path.join(root,'screenmir-install.json'),JSON.stringify({version:ENGINES.android.version,sha256:ENGINES.android.sha256,relativeExe:'scrcpy.exe'}));
+  assert.equal(await existingEngine(dir,'android'),exe);assert.equal(await existingEngine(dir,'__proto__'),null);
+  await fs.writeFile(path.join(root,'screenmir-install.json'),JSON.stringify({version:ENGINES.android.version,sha256:ENGINES.android.sha256,relativeExe:'../scrcpy.exe'}));
+  assert.equal(await existingEngine(dir,'android'),null);
+  await fs.mkdir(path.join(root,'duplicate'));await fs.writeFile(path.join(root,'duplicate','scrcpy.exe'),'fixture');await assert.rejects(findExecutable(root,'scrcpy.exe'),/exactly one/);
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+test('audio level messages never substitute fake values for unavailable measurements',()=>{
+ assert.deepEqual(parseMeter('{"event":"meter","available":true,"endpoint":"Headphones","desktop":0.42,"engine":null}'),{available:true,endpoint:'Headphones',desktop:0.42,engine:null});
+ assert.equal(parseMeter('invalid'),null);assert.equal(parseMeter('{"event":"open"}'),null);
+ assert.equal(parseMeter('{"event":"meter","available":false,"desktop":"invalid"}').desktop,null);
+});
+test('managed process readiness deadline terminates and preserves error status',async()=>{
+ const child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough();child.stdin=new PassThrough();child.kill=()=>queueMicrotask(()=>child.emit('close',0));
+ const runner=new ManagedProcess(()=>child);const keepAlive=setTimeout(()=>{},1000);
+ try{runner.start('/tmp/engine',[],{readyTimeout:30});await once(child,'close');assert.equal(runner.status,'error');}finally{clearTimeout(keepAlive);}
+});

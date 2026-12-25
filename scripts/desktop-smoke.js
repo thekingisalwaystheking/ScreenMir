@@ -12,6 +12,7 @@ const assert = require('node:assert/strict');
     const badGrant=await page.evaluate(()=>window.screenmir.armPreview('window:1:0'));assert(!badGrant.ok);
     await page.getByRole('button',{name:'Setup',exact:false}).first().click();
     await page.getByRole('heading',{name:'iPhone / iPad engine',exact:true}).waitFor();
+    const unknown=await page.evaluate(()=>window.screenmir.installEngine('unsupported'));assert(!unknown.ok);assert.match(unknown.error,/Unknown engine/);
     const invalid=await page.evaluate(()=>window.screenmir.connectIOS(80,'invalid-port'));
     assert(!invalid.ok);assert.match(invalid.error,/port/i);
     const theme = await page.evaluate(()=>window.screenmir.updateSettings({theme:'light'}));

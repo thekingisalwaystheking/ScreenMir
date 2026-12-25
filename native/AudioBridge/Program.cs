@@ -8,6 +8,9 @@ static void Emit(object data) {
     Console.Out.Flush();
 }
 try {
+    if(args.Length==3&&args[0]=="extract") { SafeArchive.Extract(args[1],args[2]);return 0; }
+    if(args.Length==1&&args[0]=="monitor"){await PlaybackMeter.Run();return 0;}
+    if(args.Length==1&&args[0]=="meter-once"){Emit(PlaybackMeter.Sample());return 0;}
     if (!ApiInformation.IsTypePresent("Windows.Media.Audio.AudioPlaybackConnection"))
         throw new PlatformNotSupportedException("Windows 10 2004 or newer is required.");
     if (args.Length == 1 && args[0] == "list") {
@@ -18,14 +21,18 @@ try {
     if (args.Length != 2 || args[0] != "connect") return 2;
     using var connection = AudioPlaybackConnection.TryCreateFromId(args[1])
         ?? throw new InvalidOperationException("Could not create audio connection.");
-    connection.StateChanged += (sender, _) => Emit(new { @event = "state", state = sender.State.ToString() });
+    var closed=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+    int opened=0;
+    connection.StateChanged += (sender, _) => { Emit(new { @event = "state", state = sender.State.ToString() }); if(sender.State==AudioPlaybackConnectionState.Opened) Interlocked.Exchange(ref opened,1); else if(Volatile.Read(ref opened)==1) closed.TrySetResult(true); };
     await connection.StartAsync();
     var result = await connection.OpenAsync();
     Emit(new { @event = "open", status = result.Status.ToString() });
     if (result.Status != AudioPlaybackConnectionOpenResultStatus.Success) return 3;
     // Closing stdin or writing stop releases the Windows playback connection.
-    while (await Console.In.ReadLineAsync() is string command && command != "stop") { }
-    return 0;
+    Interlocked.Exchange(ref opened,1);
+    var stop=Task.Run(async()=>{while(await Console.In.ReadLineAsync() is string command&&command!="stop") {}});
+    var reason=await Task.WhenAny(stop,closed.Task);
+    return reason==closed.Task?4:0;
 } catch (Exception ex) {
     Emit(new { @event = "error", message = ex.GetType().Name });
     return 1;

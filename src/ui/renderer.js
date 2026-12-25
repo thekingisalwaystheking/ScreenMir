@@ -3,7 +3,7 @@
 const $=id=>document.getElementById(id);
 const txt=(id,value)=>{$(id).textContent=value;};
 const api=window.screenmir;
-const initial={settings:{preset:'latency',audio:'output',iosPort:17890,theme:'dark',scrcpyPath:''},iosConnected:false,iosDevices:[],iosState:'idle',geometry:null,androidDevices:[],androidState:'idle',metrics:{},bluetoothDevices:[],bluetoothState:'idle',notice:'Ready to connect.'};
+const initial={settings:{preset:'latency',audio:'output',iosPort:17890,theme:'dark',scrcpyPath:'',iosPath:'',autoDetect:true},iosConnected:false,iosDevices:[],iosState:'idle',geometry:null,androidDevices:[],androidState:'idle',metrics:{},bluetoothDevices:[],bluetoothState:'idle',notice:'Ready to connect.'};
 let state=initial,platform='ios',busy=false,snapshotData=null,activePage='studio',liveStream=null,previewPending=false;
 function stopLive(){if(liveStream){for(const track of liveStream.getTracks())track.stop();liveStream=null;}$('liveVideo').srcObject=null;}
 const checks=[['game','Game audio through PC headphones'],['mic','Teammate hears phone microphone'],['team','Teammate audio still audible with mic on'],['obs','OBS recording has game + team audio'],['commentary','OBS recording has your commentary'],['echo','No duplicate sound or echo'],['sync','Audio and video stay synchronized']];
@@ -62,6 +62,25 @@ function render(s=state){
   $('iosEngineState').classList.toggle('live',state.iosConnected);
   txt('androidEngineState',config.scrcpyPath?'CONFIGURED':'NOT CONFIGURED');
   txt('scrcpyPath',config.scrcpyPath||'No executable selected');
+  txt('iosPath',config.iosPath||'No executable selected');
+  const engineBusy=busy||['starting','running','stopping'].includes(state.androidState)||['starting','running'].includes(state.iosState);
+  for(const id of ['installIOS','installAndroid','chooseIOS','chooseScrcpy'])$(id).disabled=engineBusy;
+  $('launchIOS').disabled=busy||!config.iosPath;
+  $('autoDetect').checked=config.autoDetect!==false;
+  const install=state.install;
+  $('installProgress').hidden=!install||!['downloading','extracting'].includes(install.phase);
+  $('installProgress').value=install?.total?Math.min(1,install.received/install.total):0;
+  $('cancelInstall').hidden=install?.phase!=='downloading';
+  if(install){const engine=install.engine==='ios'?'Mirract':'scrcpy';txt('installStatus',install.phase==='downloading'?engine+' · '+Math.floor(100*install.received/install.total)+'% downloaded':install.phase==='extracting'?engine+' · verified, safely extracting…':install.phase==='complete'?engine+' · installed and ready.':engine+' · installation did not finish. See status below.');}
+  const monitor=state.audioMonitorState||'idle',audio=state.audioMeter;
+  txt('monitorState',monitor.toUpperCase());$('monitorState').classList.toggle('live',monitor==='running');
+  $('startMonitor').disabled=busy||['starting','running','stopping'].includes(monitor);
+  $('stopMonitor').disabled=!['starting','running'].includes(monitor);
+  txt('meterEndpoint',audio?.available?audio.endpoint||'Default playback':monitor==='running'?'No readable default Windows output. Check Sound settings.':'Start the monitor to identify the active output.');
+  for(const [name,key] of [['desktop','desktop'],['engine','engine']]){
+    const value=audio?.available&&typeof audio[key]==='number'?audio[key]:null;
+    $(name+'Meter').value=value??0;txt(name+'Level',value===null?'—':Math.round(value*100)+'%');
+  }
   if(document.activeElement!==$('iosPort'))$('iosPort').value=config.iosPort;
   $('androidAudio').value=config.audio;
   document.querySelectorAll('[data-profile]').forEach(b=>{b.classList.toggle('selected',b.dataset.profile===config.preset);b.disabled=busy;});
@@ -109,6 +128,15 @@ document.querySelectorAll('[data-platform]').forEach(b=>b.onclick=()=>{
 document.querySelectorAll('[data-profile]').forEach(b=>b.onclick=()=>invoke('updateSettings',{preset:b.dataset.profile}));
 $('theme').onclick=()=>invoke('updateSettings',{theme:state.settings.theme==='dark'?'light':'dark'});
 $('chooseScrcpy').onclick=()=>invoke('chooseScrcpy');
+$('chooseIOS').onclick=()=>invoke('chooseIOS');
+$('launchIOS').onclick=()=>invoke('launchIOS');
+$('installIOS').onclick=()=>invoke('installEngine','ios');
+$('installAndroid').onclick=()=>invoke('installEngine','android');
+$('cancelInstall').onclick=()=>api?.cancelInstall();
+$('autoDetect').onchange=e=>invoke('updateSettings',{autoDetect:e.target.checked});
+$('startMonitor').onclick=()=>invoke('startAudioMonitor');
+$('stopMonitor').onclick=()=>invoke('stopAudioMonitor');
+$('soundSettings').onclick=()=>invoke('openSound');
 $('connectIOS').onclick=async()=>{const key=$('iosKey').value;const port=Number($('iosPort').value);const result=await invoke('connectIOS',port,key);if(result)$('iosKey').value='';};
 $('refreshIOS').onclick=()=>invoke('listIOS');
 $('refreshAndroid').onclick=()=>invoke('listAndroid');

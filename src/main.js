@@ -7,6 +7,10 @@ const {AndroidEngine}=require('./core/android');
 const {BluetoothBridge}=require('./core/bluetooth');
 const {PROFILES}=require('./core/profiles');
 const {report}=require('./core/diagnostic');
+const {EngineInstaller,ENGINES,existingEngine}=require('./core/engine-installer');
+const {AudioMonitor}=require('./core/audio-monitor');
+const {run,executable}=require('./core/process');
+const {spawn}=require('node:child_process');
 const urls={
   ios:'https://github.com/RayrenSX/iPhoneMirror/releases/tag/v1.8.5',
   android:'https://github.com/Genymobile/scrcpy/releases',
@@ -14,11 +18,11 @@ const urls={
   iosGuide:'https://github.com/RayrenSX/iPhoneMirror/blob/main/docs/en/USER_GUIDE.md',
   apiGuide:'https://github.com/RayrenSX/iPhoneMirror/blob/main/docs/api/README.md'
 };
-let window,ios,iosSelected,iosPoll,android,bluetooth,settings,settingsFile;
+let window,ios,iosSelected,iosPoll,android,bluetooth,settings,settingsFile,installer,meter,enginePoll;
 let pending=false, scanning=false, previewArm=null, previewSources=new Map();
 const captureActive=()=>state.iosState==='running'||state.androidState==='running';
 const armValid=()=>captureActive()&&previewArm&&previewArm.until>Date.now();
-const state={iosConnected:false,iosDevices:[],iosState:'idle',geometry:null,androidDevices:[],androidState:'idle',metrics:{fps:null,resolution:null},bluetoothDevices:[],bluetoothState:'idle',bluetoothRoute:null,notice:'Ready to connect.',profiles:PROFILES};
+const state={iosConnected:false,iosDevices:[],iosState:'idle',geometry:null,androidDevices:[],androidState:'idle',metrics:{fps:null,resolution:null},bluetoothDevices:[],bluetoothState:'idle',bluetoothRoute:null,install:null,audioMonitorState:'idle',audioMeter:null,notice:'Ready to connect.',profiles:PROFILES};
 const snapshot=()=>({...state,settings:{...settings}});
 function publish(){if(window&&!window.isDestroyed())window.webContents.send('state',snapshot());}
 function notice(message){state.notice=String(message).slice(0,350);publish();}
@@ -57,7 +61,7 @@ function createWindow(){
 }
 app.whenReady().then(async()=>{
   settingsFile=path.join(app.getPath('userData'),'settings.json');
-  settings={scrcpyPath:'',iosPort:17890,preset:'latency',audio:'output',theme:'dark'};
+  settings={scrcpyPath:'',iosPath:'',autoDetect:true,iosPort:17890,preset:'latency',audio:'output',theme:'dark'};
   try{const raw=JSON.parse(await fs.readFile(settingsFile,'utf8'));for(const k of Object.keys(settings))if(typeof raw[k]===typeof settings[k])settings[k]=raw[k];}catch{}
   if(!Object.hasOwn(PROFILES,settings.preset))settings.preset='latency';
   if(!['output','playback','off'].includes(settings.audio))settings.audio='output';
@@ -65,6 +69,23 @@ app.whenReady().then(async()=>{
   android=new AndroidEngine();
   const helper=app.isPackaged?path.join(process.resourcesPath,'audio-bridge','AudioBridge.exe'):path.join(__dirname,'..','native','AudioBridge','publish','AudioBridge.exe');
   bluetooth=new BluetoothBridge(helper);
+  const engineBase=path.join(app.getPath('userData'),'engines');
+  installer=new EngineInstaller(engineBase,(archive,destination)=>run(executable(helper,'AudioBridge.exe'),['extract',archive,destination],{timeout:360000}));
+  meter=new AudioMonitor(helper);
+  meter.on('status',s=>{state.audioMonitorState=s;if(s==='idle'||s==='error')state.audioMeter=null;publish();});
+  meter.on('meter',m=>{state.audioMeter=m;publish();});
+  meter.on('warning',notice);
+  for(const [id,key] of [['ios','iosPath'],['android','scrcpyPath']]) {
+    if(!settings[key])settings[key]=await existingEngine(engineBase,id)||'';
+  }
+  async function discover(){
+    if(!settings.autoDetect||pending||scanning||iosSelected)return;
+    scanning=true;
+    try{
+      if(settings.scrcpyPath){try{const devices=await android.list(settings.scrcpyPath);if(JSON.stringify(devices)!==JSON.stringify(state.androidDevices)){state.androidDevices=devices;publish();}}catch{}}
+      if(ios&&!iosSelected){try{const devices=await ios.list();if(JSON.stringify(devices)!==JSON.stringify(state.iosDevices)){state.iosDevices=devices;publish();}}catch{}}
+    }finally{scanning=false;}
+  }
   android.on('status',s=>{state.androidState=s;publish();});
   android.on('metrics',m=>{state.metrics={...m};publish();});
   android.on('warning',notice);
@@ -89,8 +110,39 @@ app.whenReady().then(async()=>{
     if(Object.hasOwn(changes,'preset')&&Object.hasOwn(PROFILES,changes.preset))settings.preset=changes.preset;
     if(['output','playback','off'].includes(changes.audio))settings.audio=changes.audio;
     if(['dark','light'].includes(changes.theme))settings.theme=changes.theme;
+    if(typeof changes.autoDetect==='boolean')settings.autoDetect=changes.autoDetect;
     await saveSettings();publish();return {...settings};
   });
+  route('setup:install',id=>operation(async()=>{
+    if(!Object.hasOwn(ENGINES,id))throw new Error('Unknown engine.');
+    if(iosSelected||['starting','running','stopping'].includes(state.androidState))throw new Error('Stop active capture before installing an engine.');
+    const spec=ENGINES[id];
+    const answer=await dialog.showMessageBox(window,{type:'question',title:'Install official portable engine',message:'Download '+spec.name+' '+spec.version+'?',detail:'Official GitHub release · '+Math.ceil(spec.size/1000000)+' MB. ScreenMir verifies its SHA-256 and extracts it to your local user folder. No drivers or administrator changes are made.',buttons:['Cancel','Download and install'],defaultId:1,cancelId:0});
+    if(answer.response!==1)return false;
+    const key=id==='ios'?'iosPath':'scrcpyPath';
+    try{
+      settings[key]=await installer.install(id,v=>{state.install=v;publish();});
+      state.install={engine:id,phase:'complete',received:spec.size,total:spec.size};await saveSettings();
+      notice(spec.name+' is ready. '+(id==='ios'?'Launch the engine, then finish its device and API setup.':'Authorize your phone and refresh devices.'));
+      return true;
+    }catch(error){state.install={engine:id,phase:'error',received:0,total:spec.size};throw error;}
+  }));
+  route('setup:cancelInstall',()=>{if(state.install?.phase==='downloading')installer.cancel();return true;});
+  route('setup:chooseIOS',()=>operation(async()=>{
+    if(iosSelected)throw new Error('Detach the iOS session first.');
+    const result=await dialog.showOpenDialog(window,{title:'Select official Mirract iPhoneMirror.exe',properties:['openFile'],filters:[{name:'Executable',extensions:['exe']}]});
+    if(result.canceled)return null;
+    settings.iosPath=executable(result.filePaths[0],'iPhoneMirror.exe');await saveSettings();notice('iOS engine path saved.');return settings.iosPath;
+  }));
+  route('setup:launchIOS',()=>operation(async()=>{
+    const file=executable(settings.iosPath,'iPhoneMirror.exe');
+    const child=spawn(file,[],{cwd:path.dirname(file),shell:false,detached:true,stdio:'ignore'});
+    await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject);});
+    child.unref();notice('Mirract launched. Complete its USB trust and local API setup.');return true;
+  }));
+  route('audio:startMonitor',()=>{ensureIdle();meter.start();return true;});
+  route('audio:stopMonitor',()=>{meter.stop();return true;});
+  route('setup:openSound',()=>shell.openExternal('ms-settings:sound'));
   route('setup:chooseScrcpy',async()=>{
     const result=await dialog.showOpenDialog(window,{title:'Select the official scrcpy executable',properties:['openFile'],filters:[{name:'Executable',extensions:['exe']}]});
     if(result.canceled)return null;
@@ -129,7 +181,7 @@ app.whenReady().then(async()=>{
     if(result.canceled)return false;
     await fs.writeFile(result.filePath,JSON.stringify({appVersion:app.getVersion(),createdAt:new Date().toISOString(),mode:safeMode,...report(checks)},null,2),'utf8');notice('Audio compatibility report saved.');return true;
   });
-  iosPoll=setInterval(pollIOS,2000);iosPoll.unref();createWindow();
+  iosPoll=setInterval(pollIOS,2000);iosPoll.unref();enginePoll=setInterval(discover,5000);enginePoll.unref();createWindow();
 });
 app.on('window-all-closed',()=>app.quit());
-app.on('before-quit',()=>{clearInterval(iosPoll);android?.stop();bluetooth?.disconnect();});
+app.on('before-quit',()=>{clearInterval(iosPoll);clearInterval(enginePoll);installer?.cancel();meter?.stop();android?.stop();bluetooth?.disconnect();});
