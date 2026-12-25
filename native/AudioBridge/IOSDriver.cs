@@ -9,7 +9,7 @@ internal static class IOSDriver
 {
     internal static async Task<int> Run(string executable,string operation,string serial)
     {
-        if(operation is not ("diagnose" or "inspect" or "prepare")) throw new ArgumentException("Invalid driver operation");
+        if(operation is not ("diagnose" or "inspect" or "prepare" or "repair")) throw new ArgumentException("Invalid driver operation");
         if(!Path.IsPathFullyQualified(executable)||!File.Exists(executable)||
             !string.Equals(Path.GetFileName(executable),"iPhoneMirror.Driver.exe",StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Invalid driver component");
@@ -21,7 +21,7 @@ internal static class IOSDriver
         var start=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(executable)!};
         foreach(var arg in new[]{"--first-run-pipe",nonce,operation,serial,"--language","en-US"})start.ArgumentList.Add(arg);
         using var process=Process.Start(start)??throw new IOException("Could not start driver component");
-        var mutation=operation=="prepare";
+        var mutation=operation is "prepare" or "repair";
         try {
             using var connectDeadline=new CancellationTokenSource(TimeSpan.FromSeconds(25));
             var connection=pipe.WaitForConnectionAsync(connectDeadline.Token);

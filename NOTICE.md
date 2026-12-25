@@ -1,14 +1,12 @@
-# Third-party engines
+# Software licenses and source
 
-ScreenMir is an original desktop application released under GPL-3.0-only. It integrates with independently installed software through documented APIs; it does not bundle or redistribute either mirroring engine. ScreenMir automatically prepares the pinned iPhone package when an iPhone is detected (with automatic detection enabled); Android preparation is on request. Third-party drivers are installed only through their approved installation prompts.
+ScreenMir is distributed under GPL-3.0-only. The Windows release contains the following components. Their copyrights, licenses and source provenance remain with their respective authors.
 
-- [Mirract / iPhoneMirror](https://github.com/RayrenSX/iPhoneMirror) v1.8.5: GPL-3.0-only; native USB and AirPlay mirroring, Windows audio, independent preview. Copyright remains with upstream authors.
-- [scrcpy](https://github.com/Genymobile/scrcpy): Apache-2.0; Android capture and playback. Download from its official releases only.
-- Electron: MIT and third-party Chromium/Node notices (included by Electron's packager).
-- [NAudio.Wasapi](https://github.com/naudio/NAudio) v2.2.1: MIT; Windows playback-level meter.
-- Windows AudioPlaybackConnection: Windows OS API. Windows and Apple drivers are not redistributed.
-- OBS Studio: independent GPL-2.0-or-later application, not bundled.
+- Native USB/AirPlay capture core, USB configuration helper, wireless host and headless driver manager: [iPhoneMirror / Mirract](https://github.com/RayrenSX/iPhoneMirror), GPL-3.0-only, pinned revision [032c7bfd896c473fbdfbae685cf115563e80a70a](https://github.com/RayrenSX/iPhoneMirror/tree/032c7bfd896c473fbdfbae685cf115563e80a70a). ScreenMir builds these targets from source, uses its own preview and private IPC, and modifies the headless driver operation to support explicit repair. The reproducible recipe and changes are in [scripts/build-integrated-capture.ps1](scripts/build-integrated-capture.ps1). The exact original source and license are available at the pinned revision; ScreenMir source and its build scripts accompany the release.
+- libusb 1.0.29 (LGPL-2.1-or-later); libusb-win32 1.2.6.0 (GPL/LGPL, signed runtime and driver payloads); original license files and libusb-win32 source archive are retained.
+- AirPlayServer 1.1.2 and patched receiver runtime (MIT/GPL), FFmpeg 58-series (LGPL), and associated dependencies: original licensing and source/build recipe in [upstream source record](https://github.com/RayrenSX/iPhoneMirror/blob/032c7bfd896c473fbdfbae685cf115563e80a70a/third_party/airplay-server/SOURCE.md), included in the installation's capture/licenses directory.
+- [scrcpy](https://github.com/Genymobile/scrcpy/tree/v5.2) v5.2, Apache-2.0, including its pinned official Windows package and associated notices; see [source](https://github.com/Genymobile/scrcpy/archive/refs/tags/v5.2.tar.gz).
+- Electron (MIT with Chromium/Node third-party notices), Microsoft .NET / Visual C++ redistributables (original terms), NAudio.Wasapi 2.2.1 (MIT), WPF-UI (MIT and its included notices).
+- Apple USB support is installed from the authorized publisher's installer when needed; Apple device-support installers are not redistributed. The signed per-device filter remains under its original upstream license. OBS Studio is independent and not bundled.
 
-
-
-ScreenMir’s own driver setup panel invokes the pinned native driver component through its documented first-run IPC; the original signed driver installers, licensing and publisher identity are preserved. The optional advanced recovery interface is supplied by the upstream component.
+No iUsbBridge, Apple developer disk images, optional phone frame artwork, upstream desktop application, or virtual camera driver is included in this release. The original upstream driver name and publisher metadata are preserved for driver security and attribution. To distribute builds publicly, ensure recipients have access to the full corresponding ScreenMir and dependency sources and applicable license texts.

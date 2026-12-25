@@ -13,15 +13,15 @@ function safeDetail(s,serials=[]){
  return t.replace(/[A-Z]:\\[^\r\n]*?(?=\s[—·|]|$)/gi,'[local path]').replace(/\b[A-F0-9]{24,}\b/gi,'[device]');
 }
 async function driverExecutable(engineFile){
- const base=path.dirname(executable(engineFile,'iPhoneMirror.exe'));
- for(const candidate of [path.join(base,'iPhoneMirror.Driver.exe'),path.join(base,'Tools','iPhoneMirror.Driver.exe'),path.join(base,'..','iPhoneMirror.Driver','iPhoneMirror.Driver.exe')]){
+ const base=path.dirname(executable(engineFile,'ScreenMir.Capture.exe'));
+ for(const candidate of [path.join(base,'Driver','iPhoneMirror.Driver.exe')]){
   try{const stat=await fs.lstat(candidate);if(stat.isFile()&&!stat.isSymbolicLink())return candidate;}catch{}
  }
  throw new Error('The Windows driver component is missing from the installed capture package.');
 }
 function driverProtocol(helper,{spawnFn=spawn}={}){
  return async (engineFile,op,serial='',onProgress=()=>{})=>{
-  if(!['diagnose','inspect','prepare'].includes(op))throw new Error('Invalid driver operation.');
+  if(!['diagnose','inspect','prepare','repair'].includes(op))throw new Error('Invalid driver operation.');
   const driver=await driverExecutable(engineFile);
   return new Promise((resolve,reject)=>{
    let child,last,done=false,buffer='',messages=0,timer;
@@ -29,12 +29,12 @@ function driverProtocol(helper,{spawnFn=spawn}={}){
    try{child=spawnFn(executable(helper,'AudioBridge.exe'),['ios-driver',driver,op,serial],{cwd:path.dirname(helper),shell:false,windowsHide:true,stdio:['ignore','pipe','pipe']});}catch(e){return finish(e);}
    // Read-only discovery may be terminated; mutating operations must be
    // allowed to finish their MSI/driver transaction (no forced kill).
-   if(op!=='prepare')timer=setTimeout(()=>{child.kill();finish(new Error('Windows driver check timed out.'));},80000);
+   if(!['prepare','repair'].includes(op))timer=setTimeout(()=>{child.kill();finish(new Error('Windows driver check timed out.'));},80000);
    child.stdout.setEncoding('utf8');child.stdout.on('data',chunk=>{
     if(done)return;
     buffer+=chunk;
     const lines=buffer.split(/\r?\n/);buffer=lines.pop();
-    if(buffer.length>65536){buffer='';if(op!=='prepare')child.kill();return;}
+    if(buffer.length>65536){buffer='';if(!['prepare','repair'].includes(op))child.kill();return;}
     for(const line of lines){if(line.length>65536||++messages>4096)continue;
      try{const msg=JSON.parse(line);if(!knownStages.has(msg.Stage))continue;last=msg;onProgress(msg);}catch{}
     }
@@ -86,7 +86,7 @@ class IOSDriverSetup {
   catch(e){this.records.clear();this.lastCheck=this.clock();this.engine=engineFile;return this.set({phase:'error',detail:clean(e.message),appleReady:null,filterReady:null,devices:[]});}
   finally{this.busy=false;}
  }
- async install(engineFile,deviceId){
+ async install(engineFile,deviceId,{repair=false}={}){
   if(this.busy)throw new Error('Wait for the current driver check or installation.');
   const serial=this.records.get(deviceId);
   if(!serial)throw new Error('Refresh and select the connected iPhone first.');
@@ -97,9 +97,9 @@ class IOSDriverSetup {
    // selection or unplug cannot authorize installation for a different phone.
    await this.read(engineFile);
    if(this.records.get(deviceId)!==serial)throw new Error('The selected iPhone was disconnected. Refresh and try again.');
-   if(this.state.appleReady&&this.state.devices.find(d=>d.id===deviceId)?.ready)return this.state;
+   if(!repair&&this.state.appleReady&&this.state.devices.find(d=>d.id===deviceId)?.ready)return this.state;
    this.set({phase:'installing',detail:'Preparing recommended drivers. Approve any Windows administrator prompt.'});
-   const result=await this.protocol(engineFile,'prepare',serial,m=>{
+   const result=await this.protocol(engineFile,repair?'repair':'prepare',serial,m=>{
     this.set({phase:'installing',detail:labels[m.Stage]||'Preparing Windows drivers…',progressDetail:safeDetail(m.Detail,[serial])});
    });
    if(result.Stage==='Restart'||result.Stage==='Replug'){

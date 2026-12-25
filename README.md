@@ -8,7 +8,7 @@
 
 A free, local-first Windows workspace for bringing iPhone and Android gameplay to your PC and OBS.
 
-[**Download ScreenMir v0.3.2**](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.3.2) · [Quick start](#quick-start) · [Compatibility](#connection-and-feature-compatibility) · [Contribute](CONTRIBUTING.md)
+[**Downloads and releases**](https://github.com/thekingisalwaystheking/ScreenMir/releases) · [Quick start](#quick-start) · [Compatibility](#connection-and-feature-compatibility) · [Contribute](CONTRIBUTING.md)
 
 Windows 10 2004+ / Windows 11 · x64 · GPL-3.0-only · Development prerelease
 
@@ -20,20 +20,22 @@ Windows 10 2004+ / Windows 11 · x64 · GPL-3.0-only · Development prerelease
 
 ## Download
 
+Version 0.4.0 assets become available after the Windows build and verification workflow succeeds. Until then the latest completed development release is listed on the Releases page.
+
 | Windows x64 | File | Package |
 | :--- | :--- | ---: |
-| **Installer** — recommended | [ScreenMir-Setup-0.3.2-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.3.2/ScreenMir-Setup-0.3.2-x64.exe) | x64 |
-| **Portable** — launch without installing ScreenMir | [ScreenMir-Portable-0.3.2-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.3.2/ScreenMir-Portable-0.3.2-x64.exe) | x64 |
-| **Verification** | [SHA256SUMS.txt](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.3.2/SHA256SUMS.txt) | — |
+| **Installer** — recommended | [ScreenMir-Setup-0.4.0-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.4.0/ScreenMir-Setup-0.4.0-x64.exe) | x64 |
+| **Portable** — launch without installing ScreenMir | [ScreenMir-Portable-0.4.0-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.4.0/ScreenMir-Portable-0.4.0-x64.exe) | x64 |
+| **Verification** | [SHA256SUMS.txt](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.4.0/SHA256SUMS.txt) | — |
 
-[Release notes](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.3.2) · [Windows build and verification](https://github.com/thekingisalwaystheking/ScreenMir/actions/workflows/windows.yml)
+[Release notes](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.4.0) · [Windows build and verification](https://github.com/thekingisalwaystheking/ScreenMir/actions/workflows/windows.yml)
 
-Both downloads use the same application source. The portable executable still needs the native mirroring engines and any device drivers required by those engines. The iPhone capture component is automatically downloaded once after a USB device is detected (approximately 319 MB), with SHA-256 verification. Android components can be prepared on request.
+Both packages include the native iPhone USB/AirPlay capture library, ScreenMir capture host, headless driver helper and Android capture components. No separately installed mirroring application or API key is required. Windows device support and its signed capture filter may need one-time installation and administrator approval.
 
 The EXEs are currently unsigned. Windows may identify them as an unknown publisher. Verify the published hashes, do not bypass unexplained security warnings, and only install software from sources you trust. Example checksum verification:
 
 ```powershell
-Get-FileHash .\ScreenMir-Setup-0.3.2-x64.exe -Algorithm SHA256
+Get-FileHash .\ScreenMir-Setup-0.4.0-x64.exe -Algorithm SHA256
 ```
 
 ## Designed for mobile creators
@@ -43,7 +45,7 @@ Get-FileHash .\ScreenMir-Setup-0.3.2-x64.exe -Algorithm SHA256
 - **Audio lab:** monitor actual default Windows output levels and identifiable native engine sessions, connect an experimental Bluetooth audio receiver, and record compatibility results and compare the native or selected output peak levels with the game microphone off and on.
 - **Performance mode:** native-only playback is the default; the optional secondary screen capture is opt-in.
 - **Benchmark:** private-network timing target, optional tone/flash sync check, user-supplied latency samples, median/p95 and local evidence reports.
-- **Automatic iPhone USB detection:** Windows physical USB enumeration, verified one-time capture component preparation, authenticated loopback connection, and actionable driver/trust status.
+- **Automatic iPhone USB detection:** Windows physical USB enumeration, built-in native capture, private process IPC, and actionable driver/trust status.
 - **OBS-ready workflow:** share the clean native window alongside application or desktop audio; stream/record independently using OBS.
 - **Local by design:** no ScreenMir account, advertising, telemetry service, watermark or subscription. Internet is needed for downloads and optional online streaming through external services.
 
@@ -53,8 +55,8 @@ All five images are screenshots of the **v0.3.0 renderer** in its disconnected s
 
 | Audio lab | Engine setup |
 | :---: | :---: |
-| [![Audio lab with live playback meter and seven voice-chat compatibility checks](docs/images/audio-lab.webp)](docs/images/audio-lab.webp) | [![Setup with verified iPhone and Android engine installation options](docs/images/setup.webp)](docs/images/setup.webp) |
-| Inspect audio routing and validate voice chat | Install and configure native mirroring engines |
+| [![Audio lab with live playback meter and seven voice-chat compatibility checks](docs/images/audio-lab.webp)](docs/images/audio-lab.webp) | [![Setup with previous-version connection configuration](docs/images/setup.webp)](docs/images/setup.webp) |
+| Inspect audio routing and validate voice chat | Previous-version connection setup |
 
 <details>
 <summary><strong>Light theme</strong> — view the alternate workspace appearance</summary>
@@ -76,21 +78,21 @@ All five images are screenshots of the **v0.3.0 renderer** in its disconnected s
 
 | Capability | iPhone / iPad | Android |
 | :--- | :--- | :--- |
-| USB video mirroring | Integrated via Mirract | Integrated via scrcpy / ADB |
-| Local Wi-Fi video mirroring | Integrated via Mirract AirPlay; start on phone | Integrated via an already-connected wireless ADB device; pair/connect externally |
+| USB video mirroring | Built-in native USB capture | Built-in Android capture / ADB |
+| Local Wi-Fi video mirroring | Built-in AirPlay receiver; start on phone | Integrated via an already-connected wireless ADB device; pair/connect externally |
 | Game/system audio on PC | Native engine playback; phone/app restrictions apply | Native audio forwarding on compatible devices (Android 11+) |
 | Bluetooth video mirroring | Not supported | Not supported |
 | Bluetooth audio receiver | Experimental Windows A2DP sink | Experimental Windows A2DP sink |
 | Phone microphone for in-game teammates | Hardware validation required | Hardware validation required |
 | OBS game/teammate audio with in-game mic enabled | Hardware validation required | Hardware validation required |
 | Own voice in OBS | Independent PC microphone recommended | Independent PC microphone recommended |
-| Resolution and FPS control | Configure in Mirract; engine-dependent | Six presets in ScreenMir |
+| Resolution and FPS control | Native preview size and FPS limit; source-dependent | Six presets in ScreenMir |
 | Output audio peak monitoring | Selectable Windows playback endpoint + native sessions | Selectable Windows playback endpoint + native sessions |
 | Audio continuity check | Controlled mic-off/on peak sampling; manual listening required | Controlled mic-off/on peak sampling; manual listening required |
 | Latency benchmark | Real user-entered source/native-window timing measurements | Real user-entered source/native-window timing measurements |
 | Recording / livestream publishing | External OBS | External OBS |
 
-ScreenMir orchestrates **separate open-source native engines**. Mirract handles iOS USB/AirPlay and audio; scrcpy handles Android video and audio. Their actual native preview window is the preferred OBS capture source. ScreenMir can display a local video-only monitor of a selected window, which may add GPU/CPU overhead. It does not implement a proprietary iOS media protocol, a Bluetooth video codec or its own live-streaming encoder.
+ScreenMir includes native iPhone USB/AirPlay and Android capture components. Its dedicated GPU preview is the preferred OBS capture source. ScreenMir can display a local video-only monitor of a selected window, which may add GPU/CPU overhead. It does not implement a proprietary iOS media protocol, a Bluetooth video codec or its own live-streaming encoder.
 
 ## Capture quality
 
@@ -108,7 +110,7 @@ ScreenMir sets the following **Android capture limits** using scrcpy 5.2. The ma
 The source display, hardware encoder, cable/network, device temperature, game frame rate and decoder determine actual size, FPS and latency. No benchmark numbers are claimed.
 
 - **Android:** choose a preset before starting capture. Measured FPS and texture size are shown when reported by scrcpy. All profiles use zero added video buffering. Audio Lab offers Opus, AAC or uncompressed PCM, 128/192/256 kbps for compressed audio, and target buffering from 30–120 ms. Playback duplication requires Android 13+ and may be restricted by apps; if the ultra-response audio target glitches, increase it.
-- **iOS:** adjust available projection resolution, frame rate and decoder preferences in Mirract itself; its documented API does not expose those controls. Prefer the USB AirPlay mode, data-capable cable and native window; test alternative Demo mode if necessary. ScreenMir does not promise iPhone 2K, 4K, 60 FPS or sub-50 ms capture.
+- **iOS:** adjust preview size and presentation FPS in Studio, choose native USB or compatibility mode, and use the native GPU window. The selected limits do not negotiate phone source resolution or FPS. ScreenMir does not promise iPhone 2K, 4K, 60 FPS or sub-50 ms capture.
 - **Final stream:** set OBS output resolution, frame rate (including 30/60 FPS), encoder and bitrate there. Upscaling an input does not create native source detail. The achievable stream quality depends on the capture and the streaming platform.
 
 ## Latency and A/V verification
@@ -127,17 +129,17 @@ Export measurements locally and use the same method for comparable tests. See [h
 ### 1. iPhone or iPad (USB)
 
 1. Open ScreenMir Studio and connect your unlocked iPhone with a data-capable USB cable.
-2. ScreenMir detects normal Apple mobile USB devices independently of its native capture service, prepares the verified component once, starts the service, and connects automatically. No API key or executable selection is required for the normal flow.
+2. ScreenMir detects normal Apple mobile USB devices and checks the included native capture component. No API key or executable selection is required for the normal flow.
 3. Accept **Trust This Computer** if iOS asks. A media/photos permission prompt alone does not establish device trust. No iPhone app, configuration profile or Developer Mode is required for ordinary USB video mirroring. If Windows lacks compatible drivers, open **Setup → ScreenMir driver setup**, select the detected iPhone and click **Install recommended drivers**. Approve Windows prompts. Replug or restart only when requested.
-4. Once the device is ready, click **Open capture** and select the native preview in OBS. Native-only mode avoids a second capture hop. Both Apple USB support and the capture filter must report ready. The integrated driver panel uses the approved headless driver component; optional vendor recovery and the native preview remain separate. If capture fails, Studio shows the actual available error code and pauses automatic checks. Close any previous native preview, reconnect the unlocked phone, refresh, then retry. If Trust prompts keep appearing, close ScreenMir and exit its native service from the Windows notification area, unplug, and restart Windows before trying again. Do not reinstall healthy drivers repeatedly.
+4. Once the device is ready, click **Open capture** and select the native preview in OBS. Native-only mode avoids a second capture hop. Both Apple USB support and the capture filter must report ready. The integrated driver panel uses the headless driver component, and the preview is owned by ScreenMir. A QuickTime handshake error -2104 triggers at most one alternate-protocol attempt only after successful USB teardown and confirmation that the same phone is still trusted. If capture fails, Studio shows the actual available error code and pauses automatic checks. Close any previous native preview, reconnect the unlocked phone, refresh, then retry. If Trust prompts keep appearing, close ScreenMir and any previously installed mirroring software, unplug, and restart Windows before trying again. Do not reinstall healthy drivers repeatedly.
 
 If the phone is not detected, try another data-capable cable or USB port and check [Apple Devices on Windows](https://support.apple.com/en-in/108643). Advanced recovery is available in Setup. Physical iPhone testing is still required.
 
 ### 2. iPhone or iPad (Wi-Fi)
 
 1. Prepare iPhone capture via the Connect iPhone button; if necessary use advanced recovery to configure the native AirPlay receiver.
-2. Connect the Windows PC and phone to the same reachable local network. In iOS Control Center, tap **Screen Mirroring**, then select the receiver (default `Mirract AirPlay`).
-3. Refresh the device list in ScreenMir and open the available capture. Follow the [Mirract wireless setup guide](https://github.com/RayrenSX/iPhoneMirror/blob/v1.8.5/docs/en/USER_GUIDE.md#wireless-airplay) if the receiver does not appear.
+2. Connect the Windows PC and phone to the same reachable local network. In iOS Control Center, tap **Screen Mirroring**, then select **ScreenMir** after selecting Enable Wi-Fi receiver in Studio.
+3. Refresh the device list in ScreenMir and open the available capture. Check that the local-network receiver is enabled and both devices share the same network.
 
 ### 3. Android (USB or wireless ADB)
 
@@ -147,7 +149,7 @@ If the phone is not detected, try another data-capable cable or USB port and che
 
 ### 4. Capture in OBS Studio
 
-Install [OBS Studio](https://obsproject.com/download). Add **Window Capture**, choose the native Mirract or ScreenMir Capture (scrcpy) window, and add **Application Audio Capture** or **Desktop Audio** as appropriate for your route. Avoid capturing the same audio twice. For commentary, add a separate microphone source. Set your streaming resolution, FPS and bitrate in OBS; perform a short local recording before going live.
+Install [OBS Studio](https://obsproject.com/download). Add **Window Capture**, choose the ScreenMir Capture window, and add **Application Audio Capture** or **Desktop Audio** as appropriate for your route. Avoid capturing the same audio twice. For commentary, add a separate microphone source. Set your streaming resolution, FPS and bitrate in OBS; perform a short local recording before going live.
 
 ## BGMI and mobile-game voice chat
 
@@ -157,7 +159,7 @@ ScreenMir's Audio Lab offers three iOS test routes (USB native audio, USB video 
 
 ### Hybrid fallback: USB video + Bluetooth audio
 
-If native USB audio is interrupted, check Mirract Projection audio output (Windows vs eligible Phone only) and the actual Windows playback endpoint first. Pair the phone in Windows Bluetooth Settings, open ScreenMir's **Audio Lab → Bluetooth receiver**, refresh paired devices and connect the source. The helper uses Windows AudioPlaybackConnection (A2DP). Select the actual output route on the phone and disable duplicate native sound as necessary. Use Desktop Audio in OBS for the Bluetooth route; do not also capture duplicated native game audio. An optional bounded reconnect can retry the same selected paired device up to three times, but it does not automatically select a phone output route.
+If native USB audio is interrupted, check Studio → Play captured audio on PC and the actual Windows playback endpoint first. Pair the phone in Windows Bluetooth Settings, open ScreenMir's **Audio Lab → Bluetooth receiver**, refresh paired devices and connect the source. The helper uses Windows AudioPlaybackConnection (A2DP). Select the actual output route on the phone and disable duplicate native sound as necessary. Use Desktop Audio in OBS for the Bluetooth route; do not also capture duplicated native game audio. An optional bounded reconnect can retry the same selected paired device up to three times, but it does not automatically select a phone output route.
 
 **Bluetooth is an experimental audio-only fallback**, not a second video transport or guaranteed microphone/voice-chat path. A2DP is not a bidirectional microphone protocol; latency and game-specific device routing must be tested.
 
@@ -179,7 +181,7 @@ ScreenMir keeps native media transport separate from its studio UI.
 
 ```mermaid
 flowchart LR
-    I[iPhone / iPad] -->|USB or AirPlay| M[Mirract]
+    I[iPhone / iPad] -->|USB or AirPlay| M[Built-in iPhone capture]
     A[Android] -->|USB or wireless ADB| S[scrcpy]
     M --> W[Native capture window]
     S --> W
@@ -199,12 +201,12 @@ flowchart LR
 | :--- | :--- |
 | Studio | Electron, original HTML/CSS/JavaScript renderer, dark/light themes |
 | Control plane | Validated local IPC, process supervision, explicit device selection, verified engine downloads |
-| Native iOS | Mirract 1.8.5, authenticated loopback API |
+| Native iOS | Pinned native C++ capture library, private stdio IPC |
 | Native Android | scrcpy 5.2, ADB, H.264 capture presets |
 | Windows audio | .NET 8 AudioBridge, Windows AudioPlaybackConnection, NAudio WASAPI peak metering |
 | Distribution | Electron Builder, Windows installer and portable EXE, GitHub Actions, SHA-256 hashes |
 
-For details see [architecture](docs/ARCHITECTURE.md), [security policy](SECURITY.md) and [third-party notices](NOTICE.md). ScreenMir never silently installs privileged drivers, changes firewall settings or persists the local API key. The automatic connection reads the native service’s current-user DPAPI-protected credential only after confirming the expected process owns the loopback listener. The audio meter reads peak levels only; it does not record or send audio.
+For details see [architecture](docs/ARCHITECTURE.md), [security policy](SECURITY.md) and [third-party notices](NOTICE.md). ScreenMir never silently installs privileged drivers, changes firewall settings or persists the local API key. The native capture process communicates over inherited private standard-I/O pipes, not a local HTTP service. The audio meter reads peak levels only; it does not record or send audio.
 
 ## Development and verification
 
@@ -231,7 +233,7 @@ Install dependencies and Playwright Chromium first for the UI test; build the na
 - [ ] Reproduce BGMI audio behavior with phone microphone and teammate voice enabled; measure audio dropouts and latency.
 - [x] Add 30 FPS, explicit video buffering policy, audio codec/bitrate/buffering settings and native-only performance mode.
 - [x] Add a local timing target, user-observed latency statistics, and a controlled audio continuity probe.
-- [ ] Expose additional iOS quality controls if the engine API supports them.
+- [x] Expose native iOS preview quality limits and USB protocol choice.
 - [ ] Improve audio controls, setup guidance and troubleshooting from hardware test results.
 - [ ] Measure sustainable resolution and FPS, end-to-end latency, sound sync and PC resource usage.
 - [ ] Explore virtual camera, direct GPU texture integration, and local replay after the core capture path is validated.
@@ -240,7 +242,7 @@ These are planned improvements, not promises of currently available features. Re
 
 ## License and credits
 
-ScreenMir's original source is licensed under [GPL-3.0-only](LICENSE). It integrates with the separately distributed [Mirract / iPhoneMirror](https://github.com/RayrenSX/iPhoneMirror), [scrcpy](https://github.com/Genymobile/scrcpy), [NAudio](https://github.com/naudio/NAudio) and other credited dependencies. Native engines and drivers are not bundled in the ScreenMir installer; the verified iPhone package downloads automatically upon USB detection when automatic detection is enabled, and other components are prepared on request. All third-party licenses, brand ownership and credits are preserved in [NOTICE.md](NOTICE.md).
+ScreenMir's original source is licensed under [GPL-3.0-only](LICENSE). The integrated native capture components and their source/build recipes are documented in NOTICE.md. Device support may require an authorized driver installation. All third-party licenses, brand ownership and credits are preserved in [NOTICE.md](NOTICE.md).
 
 
 
@@ -248,6 +250,6 @@ ScreenMir's original source is licensed under [GPL-3.0-only](LICENSE). It integr
 
 **Free local capture, built for creators.**
 
-[Download ScreenMir](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.3.2) · [Report an issue](https://github.com/thekingisalwaystheking/ScreenMir/issues)
+[Download ScreenMir](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.4.0) · [Report an issue](https://github.com/thekingisalwaystheking/ScreenMir/issues)
 
 </div>

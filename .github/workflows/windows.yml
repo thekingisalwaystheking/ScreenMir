@@ -28,7 +28,18 @@ jobs:
           node-version: '24'
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - uses: actions/checkout@v4
+        with:
+          repository: RayrenSX/iPhoneMirror
+          ref: 032c7bfd896c473fbdfbae685cf115563e80a70a
+          path: _upstream
+          persist-credentials: false
+      - name: Compile integrated USB and Wi-Fi capture components
+        shell: pwsh
+        run: ./scripts/build-integrated-capture.ps1
       - name: Build Windows audio and archive bridge
         shell: pwsh
         run: dotnet publish native/AudioBridge/AudioBridge.csproj -c Release -r win-x64 --self-contained true -o native/AudioBridge/publish
@@ -99,4 +110,4 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG exists, leaving it unchanged"; exit 0
           fi
-          gh release create "$TAG" release/* --target "$GITHUB_SHA" --prerelease --title "ScreenMir $TAG (hardware validation required)" --notes "Development build. Automated tests and packaging passed. iPhone, Android, Bluetooth and BGMI physical-device validation is outstanding. iPhone USB detection automatically prepares the verified native service (one-time download). Trust and any Windows driver prompts must be accepted."
+          gh release create "$TAG" release/* --target "$GITHUB_SHA" --prerelease --title "ScreenMir $TAG (hardware validation required)" --notes "Development build. Automated tests and packaging passed. iPhone, Android, Bluetooth and BGMI physical-device validation is outstanding. Native USB/AirPlay capture and Android components are now included. No separate desktop mirroring app is needed. Trust and any Windows driver prompts must be accepted. The -2104 recovery path is unit tested, not confirmed on a physical phone."

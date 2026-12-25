@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Text.Json;
 
 internal static class PlaybackMeter {
-    private static readonly HashSet<string> EngineNames=new(StringComparer.OrdinalIgnoreCase){"scrcpy","iPhoneMirror","Mirract"};
+    private static readonly HashSet<string> EngineNames=new(StringComparer.OrdinalIgnoreCase){"scrcpy","ScreenMir.Capture","iPhoneMirror","Mirract"};
     public static object Endpoints(){
         var results=new List<object>();
         using var enumerator=new MMDeviceEnumerator();
