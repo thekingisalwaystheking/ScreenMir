@@ -79,7 +79,7 @@ internal sealed class Host(Control dispatcher):IDisposable
                 var req=json.RootElement;seq=req.GetProperty("seq").GetInt32();
                 string op=Required(req,"op");
                 object? value=op switch {
-                    "hello"=>new{abi=Core.Abi,version="0.4.0"},
+                    "hello"=>new{abi=Core.Abi,version="0.4.1"},
                     "list"=>List(ReadBool(req,"refresh",false)),
                     "receiver"=>Receiver(ReadBool(req,"enabled",true)),
                     "begin"=>Begin(req),

@@ -4,7 +4,7 @@ const path=require('node:path');
 const {executable}=require('./process');
 const {safeDetail}=require('./ios-driver');
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-class CaptureError extends Error{constructor(code,message,diagnostics){super(message);this.code=code;this.diagnostics=diagnostics;}}
+class CaptureError extends Error{constructor(code,message,diagnostics,status){super(message);this.code=code;this.diagnostics=diagnostics;this.status=status;}}
 class CapturePipe{
   constructor(file,{spawnFn=spawn,timeout=90000}={}){Object.assign(this,{file,spawnFn,timeout});this.sequence=0;this.pending=new Map();this.child=null;this.buffer='';this.closing=false;}
   launch(){
@@ -42,6 +42,13 @@ class CapturePipe{
   close(){if(!this.child||this.closing)return;this.closing=true;this.child.stdin.end();/* EOF requests orderly core teardown; never kill during USB restore. */}
 }
 const statusLabel={1:'USB preflight',2:'USB activation',3:'Device re-enumeration',4:'USB interface open',5:'QuickTime handshake',6:'Video stream',7:'Decoder',8:'Session teardown',9:'Device discovery'};
+const recoverableUSB=new Set(['-2104','-2105']);
+function captureCounters(status){
+  if(!status)return {};
+  const data={};
+  for(const key of ['stage','kind','frames','audioPackets'])if(Number.isSafeInteger(status[key])&&status[key]>=0)data[key]=status[key];
+  return data;
+}
 class EmbeddedIOS{
   constructor(pipe,{wait=delay,attempts=60,progress=()=>{}}={}){Object.assign(this,{pipe,wait,attempts,progress});this.deviceList=[];this.diagnostics=[];this.active=null;}
   async list(refresh=false){const result=await this.pipe.request('list',{refresh});if(!Array.isArray(result))throw new CaptureError('DEVICE_LIST','Invalid capture device response');this.deviceList=result;return result;}
@@ -51,19 +58,22 @@ class EmbeddedIOS{
   failure(s){
     const stage=statusLabel[s.stage]||'Capture startup',number=Number.isInteger(s.errorCode)?s.errorCode:null;
     const code=number?String(number):'CAPTURE_FAILED';
-    const detail=number===-2104?'QuickTime USB handshake timed out: the iPhone did not respond. Keep it unlocked; verify Trust and close other mirroring software.':safeDetail(s.detail)||'The native capture session stopped.';
-    return new CaptureError(code,stage+': '+detail);
+    const detail=number===-2104?'QuickTime USB handshake timed out: the iPhone did not respond. Keep it unlocked; verify Trust and close other mirroring software.':
+      number===-2105?(s.stage===7?'QuickTime sent video, but the decoder did not produce a frame within 12 seconds.':'QuickTime connected, but no video frame arrived within 12 seconds.'):
+      safeDetail(s.detail)||'The native capture session stopped.';
+    return new CaptureError(code,stage+': '+detail,undefined,captureCounters(s));
   }
   async attempt(id,config,protocol){
+    let last;
     await this.pipe.request('begin',{device:id,size:config.size??0,fps:config.fps??60,audio:config.audio!==false,protocol});
     for(let i=0;i<this.attempts;i++){
-      const s=await this.status(id);
+      const s=last=await this.status(id);
       if(s.capturing===true&&s.frames>0){this.active=id;return s;}
       if(s.state==='error'||s.state==='stopped')throw this.failure(s);
       if((i%4)===0)this.progress(s.state==='handshaking'?'Waiting for the iPhone QuickTime handshake…':'Preparing native iPhone capture…');
       if(i+1<this.attempts)await this.wait(750);
     }
-    throw new CaptureError('START_TIMEOUT','Capture did not produce decoded frames before the deadline.');
+    throw new CaptureError('START_TIMEOUT','Capture did not produce decoded frames before the deadline.',undefined,captureCounters(last));
   }
   async start(id,config={}){
     if(this.active)throw new CaptureError('BUSY','Stop existing capture first.');
@@ -76,20 +86,28 @@ class EmbeddedIOS{
     const modes=selected.transport==='usb'&&config.recover!==false?[config.protocol===0?0:1,config.protocol===0?1:0]:[config.protocol===0?0:1];
     for(let i=0;i<modes.length;i++){
       try{
-        const live=await this.attempt(id,config,modes[i]);this.diagnostics.push({protocol:modes[i],result:'streaming'});
+        const live=await this.attempt(id,config,modes[i]);this.diagnostics.push({protocol:modes[i],result:'streaming',...captureCounters(live)});
         return {...live,protocol:modes[i],recovered:i>0,attempts:this.diagnostics.slice()};
       }catch(error){
-        this.diagnostics.push({protocol:modes[i],result:String(error.code||'CAPTURE_FAILED')});
+        const record={protocol:modes[i],result:String(error.code||'CAPTURE_FAILED'),...captureCounters(error.status)};
+        this.diagnostics.push(record);
         let stopped;
-        try{stopped=await this.stop();}catch{throw new CaptureError(error.code||'CAPTURE_FAILED',error.message+' The connection could not be safely released; reconnect before retrying.',this.diagnostics);}
-        if(error.code!=='-2104'||i+1===modes.length||stopped?.safeToRetry!==true)
-          throw new CaptureError(error.code||'CAPTURE_FAILED',error.message+(stopped?.safeToRetry===true?'':' USB restoration was not confirmed; reconnect before retrying.'),this.diagnostics);
-        this.progress('Handshake timed out. Releasing USB and checking the same trusted iPhone before one compatibility retry…');
+        try{stopped=await this.stop();}catch{record.safeUSBRestore=false;throw new CaptureError(error.code||'CAPTURE_FAILED',error.message+' The connection could not be safely released; reconnect before retrying.',this.diagnostics);}
+        record.safeUSBRestore=stopped?.safeToRetry===true;
+        if(Number.isSafeInteger(stopped?.code))record.stopCode=stopped.code;
+        if(!recoverableUSB.has(error.code)||i+1===modes.length||!record.safeUSBRestore){
+          const advice=!record.safeUSBRestore?' USB restoration was not confirmed; reconnect before retrying.':
+            i>0?' Both USB modes were tried. Reconnect the unlocked phone; copy diagnostics if it still fails.':'';
+          throw new CaptureError(error.code||'CAPTURE_FAILED',error.message+advice,this.diagnostics);
+        }
+        const reason=error.code==='-2105'?'Video did not start':'Handshake timed out';
+        this.progress(reason+'. USB released; checking the same trusted iPhone before one alternate-mode retry…');
         await this.wait(2500);
         // Read fresh pairing status only after confirmed USB teardown. Never
         // retry if it vanished, is unpaired, or Apple lockdown is unavailable.
         let found;try{found=(await this.list(true)).find(d=>d.id===id&&d.online!==false&&d.paired&&d.lockdown);}catch{}
-        if(!found)throw new CaptureError('TRUST_REQUIRED','Handshake timed out and the same iPhone is not confirmed trusted after release. Unlock it, approve Trust if prompted, and reconnect before retrying.',this.diagnostics);
+        record.sameDeviceTrusted=Boolean(found);
+        if(!found)throw new CaptureError('TRUST_REQUIRED',reason+' and the same iPhone is not confirmed trusted after release. Unlock it, approve Trust if prompted, and reconnect before retrying.',this.diagnostics);
         this.progress('Trying the alternate USB capture protocol once…');
       }
     }
