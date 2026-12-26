@@ -20,22 +20,22 @@ Windows 10 2004+ / Windows 11 · x64 · GPL-3.0-only · Development prerelease
 
 ## Download
 
-Version 0.4.2 assets become available after the Windows build and verification workflow succeeds. Until then the latest completed development release is listed on the Releases page.
+Version 0.4.3 assets become available after the Windows build and verification workflow succeeds. Until then the latest completed development release is listed on the Releases page.
 
 | Windows x64 | File | Package |
 | :--- | :--- | ---: |
-| **Installer** — recommended | [ScreenMir-Setup-0.4.2-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.4.2/ScreenMir-Setup-0.4.2-x64.exe) | x64 |
-| **Portable** — launch without installing ScreenMir | [ScreenMir-Portable-0.4.2-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.4.2/ScreenMir-Portable-0.4.2-x64.exe) | x64 |
-| **Verification** | [SHA256SUMS.txt](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.4.2/SHA256SUMS.txt) | — |
+| **Installer** — recommended | [ScreenMir-Setup-0.4.3-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.4.3/ScreenMir-Setup-0.4.3-x64.exe) | x64 |
+| **Portable** — launch without installing ScreenMir | [ScreenMir-Portable-0.4.3-x64.exe](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.4.3/ScreenMir-Portable-0.4.3-x64.exe) | x64 |
+| **Verification** | [SHA256SUMS.txt](https://github.com/thekingisalwaystheking/ScreenMir/releases/download/v0.4.3/SHA256SUMS.txt) | — |
 
-[Release notes](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.4.2) · [Windows build and verification](https://github.com/thekingisalwaystheking/ScreenMir/actions/workflows/windows.yml)
+[Release notes](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.4.3) · [Windows build and verification](https://github.com/thekingisalwaystheking/ScreenMir/actions/workflows/windows.yml)
 
 Both packages include the native iPhone USB/AirPlay capture library, ScreenMir capture host, headless driver helper and Android capture components. No separately installed mirroring application or API key is required. Windows device support and its signed capture filter may need one-time installation and administrator approval.
 
 The EXEs are currently unsigned. Windows may identify them as an unknown publisher. Verify the published hashes, do not bypass unexplained security warnings, and only install software from sources you trust. Example checksum verification:
 
 ```powershell
-Get-FileHash .\ScreenMir-Setup-0.4.2-x64.exe -Algorithm SHA256
+Get-FileHash .\ScreenMir-Setup-0.4.3-x64.exe -Algorithm SHA256
 ```
 
 ## Designed for mobile creators
@@ -140,6 +140,12 @@ If the phone is not detected, try another data-capable cable or USB port and che
 1. Choose iPhone in Studio and select Enable Wi-Fi receiver.
 2. Connect the Windows PC and phone to the same reachable local network. In iOS Control Center, tap **Screen Mirroring**, then select **ScreenMir** after selecting Enable Wi-Fi receiver in Studio.
 3. Refresh the device list in ScreenMir and open the available capture. Check that the local-network receiver is enabled and both devices share the same network.
+
+### Rotate the iPhone capture or remove rounded corners
+
+While USB or Wi-Fi capture is running, use **Capture orientation** in Studio. Rotate left or right by 90°, or reset to the original view. ScreenMir also adjusts the native window when the decoded frame changes aspect ratio. The OBS window shows the same rotation without restarting the phone session.
+
+The native output is rectangular by default. If the phone itself sends black rounded corners, choose a small **Edge crop** (2–8% of each edge) to remove them. This crops real pixels, including any HUD at the edges, so use the smallest setting that works. Reset restores the full image. Snapshots follow the same orientation and crop. Android continues to use its existing capture component.
 
 ### 3. Android (USB or wireless ADB)
 
@@ -250,6 +256,6 @@ ScreenMir's original source is licensed under [GPL-3.0-only](LICENSE). The integ
 
 **Free local capture, built for creators.**
 
-[Download ScreenMir](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.4.2) · [Report an issue](https://github.com/thekingisalwaystheking/ScreenMir/issues)
+[Download ScreenMir](https://github.com/thekingisalwaystheking/ScreenMir/releases/tag/v0.4.3) · [Report an issue](https://github.com/thekingisalwaystheking/ScreenMir/issues)
 
 </div>

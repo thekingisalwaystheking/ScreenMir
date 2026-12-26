@@ -1,6 +1,6 @@
 # USB and gameplay compatibility triage
 
-Scope: ScreenMir 0.4.2, the pinned native library 1.8.5, Windows 10/11 and physical iPhone/iPad. The following reports identify test scenarios, not verified ScreenMir fixes.
+Scope: ScreenMir 0.4.3, the pinned native library 1.8.5, Windows 10/11 and physical iPhone/iPad. The following reports identify test scenarios, not verified ScreenMir fixes.
 
 | Upstream report | ScreenMir response | Required hardware validation |
 | --- | --- | --- |

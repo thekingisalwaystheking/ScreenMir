@@ -1,4 +1,4 @@
-# ScreenMir architecture — v0.4.2
+# ScreenMir architecture — v0.4.3
 
 ScreenMir owns the desktop UI, connection state, policy and clean native preview. The Windows build compiles the pinned GPL native USB and wireless capture core; an x64 .NET WinForms host calls the versioned C API and attaches the native D3D11 renderer to a ScreenMir-owned child HWND. The renderer consumes NV12 directly. No upstream mirroring GUI, local automation HTTP server or external app installation is necessary.
 
@@ -17,3 +17,7 @@ The core forwards captured system/game audio to Windows WASAPI; a low-buffer pla
 ## Distribution
 
 The Windows workflow pins the upstream revision, builds only required native targets, builds the headless driver helper, and bundles the SHA-256-verified Android runtime. The installer and portable executable contain all capture components. Device driver installation is a separate privileged operation only when required. Runtime settings cannot select a different iOS executable. Source, licenses and the build recipe are documented in NOTICE.md.
+
+### Native viewport transforms
+
+The ScreenMir host uses the pinned core’s per-window rotation and corner profile APIs, plus a GPL source patch (scripts/patch-preview.ps1) for edge crop in the existing NV12 shader. Crop is applied once, before any optional limited-resolution copy pass. This keeps the device session, audio, and decoded source size unchanged. The capture window follows decoded aspect changes and manual quarter turns; screenshots apply the same crop and rotation separately.

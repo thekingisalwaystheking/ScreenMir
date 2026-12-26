@@ -59,3 +59,17 @@ test('newest-video preference reaches capture host and show window uses active d
   assert.deepEqual(await preview.showPreview('phone'),{visible:true});
   assert.deepEqual(showCalls,[{op:'showPreview',args:{device:'phone'}}]);
 });
+
+test('native capture errors are displayed in English without losing error codes or technical details',()=>{
+  const {ios}=fixture([]);
+  const error=ios.failure({stage:6,errorCode:-2107,detail:'采集失败：QuickTime bulk read: libusb0 error -116'});
+  assert.equal(error.code,'-2107');assert.match(error.message,/Video stream: Capture failed: QuickTime bulk read: libusb0 error -116/);
+  assert.doesNotMatch(error.message,/\p{Script=Han}/u);
+  assert.equal(require('../src/core/embedded-ios').nativeDetail('未知错误'),'Native capture failed. Refer to the error code.');
+});
+test('live viewport transforms have strict boundaries and only send a preview command',async()=>{
+  const {viewTransform,EmbeddedIOS}=require('../src/core/embedded-ios');
+  for(const args of [[-1,0],[4,0],[1,9],[1,-1],[0,1.5],['1',0]])assert.throws(()=>viewTransform(...args),/Invalid capture rotation/);
+  const calls=[];const ios=new EmbeddedIOS({request:(op,args)=>{calls.push({op,args});return {turns:args.turns,crop:args.crop};}});
+  assert.deepEqual(await ios.transform('phone',1,4),{turns:1,crop:4});assert.deepEqual(calls,[{op:'viewTransform',args:{device:'phone',turns:1,crop:4}}]);
+});

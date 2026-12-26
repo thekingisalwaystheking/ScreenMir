@@ -19,3 +19,9 @@
 .driver-panel button.full{margin-top:8px}.driver-panel .tag{white-space:nowrap}
 .capture-error{margin:12px 0;padding:14px;border:1px solid #d26c68;background:rgba(190,68,65,.10);border-radius:10px;overflow-wrap:anywhere}
 .capture-error p{margin:6px 0}.capture-error small{display:block;line-height:1.5}
+/* Native iOS viewport controls; never drawn into the capture HWND. */
+.view-controls{border:1px solid var(--line);background:var(--sub);border-radius:10px;padding:13px 14px;margin:0 0 15px}
+.view-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.view-heading h3{font-size:13px;margin:0}
+.view-buttons{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+.view-controls .hint{margin-bottom:0}

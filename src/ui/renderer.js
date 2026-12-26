@@ -3,7 +3,7 @@
 const $=id=>document.getElementById(id);
 const txt=(id,value)=>{$(id).textContent=value;};
 const api=window.screenmir;
-const initial={iosDriver:{phase:'idle',appleReady:null,filterReady:null,devices:[],detail:'Connect an iPhone to check Windows USB support.'},iosError:null,iosUSB:{phase:'checking',count:null,detail:'Checking Windows USB devices…'},settings:{preset:'latency',audio:'output',iosSize:0,iosFps:60,iosProtocol:1,iosAudio:true,wirelessProfile:'smooth',wirelessFreshVideo:false,theme:'dark',scrcpyPath:'',iosPath:'',autoDetect:true,nativeOnly:true,audioCodec:'opus',audioBitrate:128,audioBuffer:0,btReconnect:false},iosConnected:false,iosDevices:[],iosState:'idle',geometry:null,androidDevices:[],androidState:'idle',metrics:{},bluetoothDevices:[],bluetoothState:'idle',notice:'Ready to connect.'};
+const initial={iosView:{turns:0,crop:0},iosDriver:{phase:'idle',appleReady:null,filterReady:null,devices:[],detail:'Connect an iPhone to check Windows USB support.'},iosError:null,iosUSB:{phase:'checking',count:null,detail:'Checking Windows USB devices…'},settings:{preset:'latency',audio:'output',iosSize:0,iosFps:60,iosProtocol:1,iosAudio:true,wirelessProfile:'smooth',wirelessFreshVideo:false,theme:'dark',scrcpyPath:'',iosPath:'',autoDetect:true,nativeOnly:true,audioCodec:'opus',audioBitrate:128,audioBuffer:0,btReconnect:false},iosConnected:false,iosDevices:[],iosState:'idle',geometry:null,androidDevices:[],androidState:'idle',metrics:{},bluetoothDevices:[],bluetoothState:'idle',notice:'Ready to connect.'};
 let state=initial,platform='ios',busy=false,snapshotData=null,activePage='studio',liveStream=null,previewPending=false;
 let latencySamples=[],latencyStats=null;
 function stopLive(){if(liveStream){for(const track of liveStream.getTracks())track.stop();liveStream=null;}$('liveVideo').srcObject=null;}
@@ -97,6 +97,10 @@ function render(s=state){
   txt('iosInstallStatus',state.install?.phase==='extracting'?'Verifying and preparing capture components…':'Preparing iPhone capture · '+Math.floor(100*$('iosInstallProgress').value)+'%');
   $('refreshAndroid').disabled=busy||!config.scrcpyPath;
   $('snapshotBtn').disabled=busy||platform!=='ios'||!running;
+  const view=state.iosView||initial.iosView;
+  $('iosViewControls').hidden=platform!=='ios'||!running;
+  txt('viewAngle',view.turns*90+'°');$('edgeCrop').value=String(view.crop);
+  for(const id of ['rotateLeft','rotateRight','resetView','edgeCrop'])$(id).disabled=busy||!running;
   $('showIOSPreview').hidden=platform!=='ios'||!running;$('showIOSPreview').disabled=busy||!running;
   $('stopBtn').disabled=busy||!(active||capture==='disconnected'||capture==='error');
   txt('stopBtn',platform==='ios'?'Stop capture':'Stop Android capture');
@@ -224,6 +228,11 @@ $('iosWireless').onclick=()=>invoke('iosReceiver',!state.iosReceiver);
 $('copyIOSDiagnostics').onclick=()=>invoke('copyIOSDiagnostics');
 $('copyPerformance').onclick=()=>invoke('copyIOSDiagnostics');
 $('showIOSPreview').onclick=()=>invoke('showIOSPreview');
+async function applyView(turns,crop){snapshotData=null;await invoke('transformIOS',turns,crop);}
+$('rotateLeft').onclick=()=>applyView((state.iosView.turns+3)%4,state.iosView.crop);
+$('rotateRight').onclick=()=>applyView((state.iosView.turns+1)%4,state.iosView.crop);
+$('resetView').onclick=()=>applyView(0,0);
+$('edgeCrop').onchange=e=>applyView(state.iosView.turns,Number(e.target.value));
 $('wirelessProfile').onchange=e=>invoke('updateSettings',{wirelessProfile:e.target.value});
 $('wirelessFreshVideo').onchange=e=>invoke('updateSettings',{wirelessFreshVideo:e.target.checked});
 for(const key of ['iosSize','iosFps','iosProtocol'])$(key).onchange=e=>invoke('updateSettings',{[key]:Number(e.target.value)});

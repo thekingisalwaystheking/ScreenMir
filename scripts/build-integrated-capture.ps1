@@ -8,11 +8,13 @@ $expected = '032c7bfd896c473fbdfbae685cf115563e80a70a'
 if ((git -C $up rev-parse HEAD).Trim() -ne $expected) { throw 'Capture source revision mismatch' }
 function Checked { param([scriptblock]$Command) & $Command; if ($LASTEXITCODE -ne 0) { throw "Native build command failed: $Command" } }
 function ReplaceExact([string]$File,[string]$Old,[string]$New) {
-  $value = [IO.File]::ReadAllText($File)
-  if (!$value.Contains($Old) -and [regex]::Matches($value,[regex]::Escape($New)).Count -eq 1) { return }
+  $value = [IO.File]::ReadAllText($File).Replace("`r`n", "`n")
+  $Old = $Old.Replace("`r`n", "`n"); $New = $New.Replace("`r`n", "`n")
+  if ([regex]::Matches($value,[regex]::Escape($New)).Count -eq 1) { return }
   if ([regex]::Matches($value,[regex]::Escape($Old)).Count -ne 1) { throw "Patch anchor mismatch: $File" }
   [IO.File]::WriteAllText($File,$value.Replace($Old,$New),[Text.UTF8Encoding]::new($false))
 }
+. (Join-Path $PSScriptRoot 'patch-preview.ps1')
 $build = Join-Path $root 'native/ios-build'
 $dest = Join-Path $root 'native/CaptureHost/publish'
 $wireless = Join-Path $dest 'Wireless'
@@ -51,6 +53,7 @@ Get-ChildItem (Join-Path $up 'third_party/airplay-server') -File | Copy-Item -De
 Copy-Item (Join-Path $root 'NOTICE.md') (Join-Path $licenses 'ScreenMir-NOTICE.md')
 # Include the precise source reconstruction recipe for the integrated binaries.
 Copy-Item $PSCommandPath (Join-Path $licenses 'build-integrated-capture.ps1')
+Copy-Item (Join-Path $PSScriptRoot 'patch-preview.ps1') (Join-Path $licenses 'patch-preview.ps1')
 Set-Content (Join-Path $licenses 'source-revision.txt') "https://github.com/RayrenSX/iPhoneMirror/tree/$expected"
 $android = Join-Path $root 'native/android'
 $temp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
@@ -64,5 +67,5 @@ if ($exe.Count -ne 1) { throw 'Android executable not found' }
 New-Item -ItemType Directory -Path $android -Force | Out-Null
 Copy-Item (Join-Path $exe[0].DirectoryName '*') -Destination $android -Recurse -Force
 $test = & (Join-Path $dest 'ScreenMir.Capture.exe') --self-test | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or $test.abi -ne 18 -or -not $test.initialized) { throw 'Native capture DLL initialization/ABI check failed' }
+if ($LASTEXITCODE -ne 0 -or $test.abi -ne 18 -or -not $test.initialized -or -not $test.viewport) { throw 'Native capture DLL initialization/ABI check failed' }
 Write-Host 'Integrated native capture, driver helper and Android distribution staged successfully.'

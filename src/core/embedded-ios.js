@@ -3,6 +3,19 @@ const {spawn}=require('node:child_process');
 const path=require('node:path');
 const {executable}=require('./process');
 const {safeDetail}=require('./ios-driver');
+// Keep the technical details and numerical error codes without exposing untranslated native text.
+function nativeDetail(value){
+  return safeDetail(value).replace(/采集失败[：:]?/gu,'Capture failed: ')
+    .replace(/设备未连接/gu,'Device disconnected').replace(/连接失败/gu,'Connection failed')
+    .replace(/超时/gu,'Timeout').replace(/解码失败/gu,'Decode failed')
+    .replace(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]+/gu,' ')
+    .replace(/[：；，。！？、【】（）]/g,' ').replace(/\s+/g,' ').trim().replace(/^[:; ]+/,'')||'Native capture failed. Refer to the error code.';
+}
+function viewTransform(turns,crop){
+  if(!Number.isInteger(turns)||turns<0||turns>3||!Number.isInteger(crop)||crop<0||crop>8)
+    throw new CaptureError('INVALID_ARGUMENT','Invalid capture rotation or crop.');
+  return {turns,crop};
+}
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 class CaptureError extends Error{constructor(code,message,diagnostics,status){super(message);this.code=code;this.diagnostics=diagnostics;this.status=status;}}
 class CapturePipe{
@@ -18,11 +31,11 @@ class CapturePipe{
       const lines=this.buffer.split(/\r?\n/);this.buffer=lines.pop();
       for(const line of lines){
         let msg;try{msg=JSON.parse(line);}catch{continue;}
-        if(msg.eventType==='fatal'){this.fail(new CaptureError('HOST_INIT',safeDetail(msg.detail||'Capture component could not initialize.')));this.close();continue;}
+        if(msg.eventType==='fatal'){this.fail(new CaptureError('HOST_INIT',nativeDetail(msg.detail||'Capture component could not initialize.')));this.close();continue;}
         const entry=this.pending.get(msg.seq);if(!entry)continue;
         this.pending.delete(msg.seq);clearTimeout(entry.timer);
         if(msg.ok===true)entry.resolve(msg.value);
-        else entry.reject(new CaptureError(String(msg.code||'HOST_ERROR'),safeDetail(msg.error||'Capture component failed.')));
+        else entry.reject(new CaptureError(String(msg.code||'HOST_ERROR'),nativeDetail(msg.error||'Capture component failed.')));
       }
     });
     child.once('error',()=>this.fail(new CaptureError('HOST_START','ScreenMir capture component could not start. Reinstall ScreenMir if its files are missing.')));
@@ -54,6 +67,7 @@ class EmbeddedIOS{
   constructor(pipe,{wait=delay,attempts=60,progress=()=>{}}={}){Object.assign(this,{pipe,wait,attempts,progress});this.deviceList=[];this.diagnostics=[];this.active=null;}
   async list(refresh=false){const result=await this.pipe.request('list',{refresh});if(!Array.isArray(result))throw new CaptureError('DEVICE_LIST','Invalid capture device response');this.deviceList=result;return result;}
   async receiver(enabled,profile='smooth'){if(!WIRELESS_PROFILES.includes(profile))throw new CaptureError('INVALID_ARGUMENT','Unknown Wi-Fi quality profile.');return this.pipe.request('receiver',{enabled,profile});}
+  transform(id,turns,crop){return this.pipe.request('viewTransform',{device:id,...viewTransform(turns,crop)});}
   showPreview(id){return this.pipe.request('showPreview',{device:id});}
   status(id){return this.pipe.request('status',{device:id});}
   async stop(){const result=await this.pipe.request('stop');this.active=null;return result;}
@@ -62,7 +76,7 @@ class EmbeddedIOS{
     const code=number?String(number):'CAPTURE_FAILED';
     const detail=number===-2104?'QuickTime USB handshake timed out: the iPhone did not respond. Keep it unlocked; verify Trust and close other mirroring software.':
       number===-2105?(s.stage===7?'QuickTime sent video, but the decoder did not produce a frame within 12 seconds.':'QuickTime connected, but no video frame arrived within 12 seconds.'):
-      safeDetail(s.detail)||'The native capture session stopped.';
+      nativeDetail(s.detail)||'The native capture session stopped.';
     return new CaptureError(code,stage+': '+detail,undefined,captureCounters(s));
   }
   async attempt(id,config,protocol){
@@ -118,4 +132,4 @@ class EmbeddedIOS{
   screenshot(id){return this.pipe.request('snapshot',{device:id});}
   close(){this.pipe.close();}
 }
-module.exports={CapturePipe,EmbeddedIOS,CaptureError,statusLabel,WIRELESS_PROFILES};
+module.exports={nativeDetail,viewTransform,CapturePipe,EmbeddedIOS,CaptureError,statusLabel,WIRELESS_PROFILES};

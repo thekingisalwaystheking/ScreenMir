@@ -28,7 +28,14 @@ internal static class Program
                Marshal.SizeOf<Core.Frame>()!=32) throw new InvalidOperationException("Native ABI mismatch");
             Core.Check(Core.im_initialize(),"Initialize capture");
             if(args.SequenceEqual(new[]{"--self-test"})){
-                try{Console.WriteLine(JsonSerializer.Serialize(new {abi=Core.im_api_version(),initialized=true}));return 0;}
+                try{
+                    // Check that all native viewport operations are exported by this build.
+                    var library=NativeLibrary.Load(Path.Combine(AppContext.BaseDirectory,"iPhoneMirror.Core.dll"));
+                    try{foreach(var symbol in new[]{"im_session_set_window_rotation","im_session_set_window_corner_profile","im_session_set_window_crop"})
+                        if(!NativeLibrary.TryGetExport(library,symbol,out _))throw new InvalidOperationException("Missing viewport operation: "+symbol);}
+                    finally{NativeLibrary.Free(library);}
+                    Console.WriteLine(JsonSerializer.Serialize(new {abi=Core.im_api_version(),initialized=true,viewport=true}));return 0;
+                }
                 finally{Core.im_shutdown();}
             }
             if(args.Length!=0){Core.im_shutdown();return 2;}
@@ -58,6 +65,9 @@ internal sealed class Host(Control dispatcher):IDisposable
     private string selected="";
     private Form? preview;
     private IntPtr previewHandle;
+    private uint sourceWidth,sourceHeight;
+    private int rotation,cropPercent;
+    private double sizedAspect;
     private volatile bool closeRequested;
     private bool closingPreview;
     private bool receiver;
@@ -65,6 +75,13 @@ internal sealed class Host(Control dispatcher):IDisposable
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd,int command);
+    [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
+    private static void SquareWindow(Form form){
+        // Windows 11 may otherwise round the top-level OBS window. Older Windows
+        // ignores this optional DWM preference; content remains rectangular.
+        int noRounding=1;
+        _=DwmSetWindowAttribute(form.Handle,33,ref noRounding,sizeof(int));
+    }
     private static bool PreviewVisible(Form? form)=>form!=null&&IsWindowVisible(form.Handle)&&!IsIconic(form.Handle);
     private static bool RevealPreview(Form form){
         // A hidden-process STARTUPINFO can override the first ShowWindow call.
@@ -105,10 +122,11 @@ internal sealed class Host(Control dispatcher):IDisposable
                 var req=json.RootElement;seq=req.GetProperty("seq").GetInt32();
                 string op=Required(req,"op");
                 object? value=op switch {
-                    "hello"=>new{abi=Core.Abi,version="0.4.2"},
+                    "hello"=>new{abi=Core.Abi,version="0.4.3"},
                     "list"=>List(ReadBool(req,"refresh",false)),
                     "receiver"=>Receiver(ReadBool(req,"enabled",true),req.TryGetProperty("profile",out var profile)?profile.GetString()??"smooth":"smooth"),
                     "showPreview"=>ShowPreview(Required(req,"device")),
+                    "viewTransform"=>ViewTransform(req),
                     "begin"=>Begin(req),
                     "status"=>GetStatus(Required(req,"device")),
                     "stop"=>Stop(),
@@ -183,7 +201,7 @@ internal sealed class Host(Control dispatcher):IDisposable
             Width=limit,Height=limit,Fps=fps,Audio=ReadBool(req,"audio",true)?1:0,Volume=1,Protocol=protocol,
             // No source-size override: preserve the device's negotiated native frames.
             Decoder=1};
-        selected=id;
+        selected=id;sourceWidth=sourceHeight=0;rotation=cropPercent=0;sizedAspect=0;
         try{
             Core.Check(entry.wireless?Core.im_wireless_session_create(d.Udid,ref options,out handle):
                 Core.im_session_create(d.Udid,ref options,out handle),"Create capture session");
@@ -200,9 +218,11 @@ internal sealed class Host(Control dispatcher):IDisposable
                 var surface=new Panel{Dock=DockStyle.Fill,BackColor=Color.Black};
                 form.Controls.Add(surface);
                 form.FormClosing+=(_,e)=>{if(!closingPreview){e.Cancel=true;closeRequested=true;}};
-                preview=form;form.Show();RevealPreview(form);return surface.Handle;
+                preview=form;form.Show();SquareWindow(form);RevealPreview(form);return surface.Handle;
             });
             Core.Check(Core.im_session_attach_preview(handle,previewHandle),"Attach GPU preview");
+            // OBS output is a plain rectangle, without a simulated rounded phone mask.
+            Core.Check(Core.im_session_set_window_corner_profile(handle,previewHandle,0,2.36f),"Set rectangular capture");
             return new{opened=true};
         }catch{Stop();throw;}
     }
@@ -214,6 +234,41 @@ internal sealed class Host(Control dispatcher):IDisposable
         Core.Check(Core.im_session_attach_preview(handle,previewHandle),"Refresh GPU preview");
         return new{visible=true};
     }
+    private object ViewTransform(JsonElement req){
+        if(handle==0||Required(req,"device")!=selected||closeRequested)
+            throw new CaptureException("NO_CAPTURE","Start capture first");
+        int turns=(int)ReadUint(req,"turns",(uint)rotation,3),crop=(int)ReadUint(req,"crop",(uint)cropPercent,8);
+        // This changes only the existing presentation window. Capture and audio continue.
+        Core.Check(Core.im_session_set_window_rotation(handle,previewHandle,turns),"Rotate capture");
+        rotation=turns;
+        Core.Check(Core.im_session_set_window_crop(handle,previewHandle,crop/100f),"Set edge crop");
+        cropPercent=crop;
+        ResizeForGeometry();
+        return new{turns=rotation,crop=cropPercent};
+    }
+    private void ResizeForGeometry(){
+        if(sourceWidth==0||sourceHeight==0)return;
+        double aspect=(rotation&1)==0?(double)sourceWidth/sourceHeight:(double)sourceHeight/sourceWidth;
+        // Resize on orientation changes, not every status poll or manual window resize.
+        if(sizedAspect>0&&Math.Abs(aspect/sizedAspect-1)<0.01)return;
+        bool first=sizedAspect==0;
+        UI(()=>{
+            if(preview==null)return;
+            var form=preview;
+            // Leave maximized/minimized windows under user control.
+            if(form.WindowState!=FormWindowState.Normal)return;
+            sizedAspect=aspect;
+            int edge=first?960:Math.Max(form.ClientSize.Width,form.ClientSize.Height);
+            var area=Screen.FromControl(form).WorkingArea;
+            double maxW=Math.Max(1,area.Width-40),maxH=Math.Max(1,area.Height-80);
+            double w=aspect>=1?edge:edge*aspect,h=aspect>=1?edge/aspect:edge;
+            double scale=Math.Min(1,Math.Min(maxW/w,maxH/h));
+            form.ClientSize=new Size(Math.Max(1,(int)Math.Round(w*scale)),Math.Max(1,(int)Math.Round(h*scale)));
+            // Preserve the current position where possible, but keep the resized window on screen.
+            form.Location=new Point(Math.Clamp(form.Left,area.Left,Math.Max(area.Left,area.Right-form.Width)),
+                                    Math.Clamp(form.Top,area.Top,Math.Max(area.Top,area.Bottom-form.Height)));
+        });
+    }
     private Core.Status Status(){
         var s=new Core.Status{Size=(uint)Marshal.SizeOf<Core.Status>(),Message=""};
         Core.Check(Core.im_session_get_status(handle,ref s),"Read capture status");return s;
@@ -223,12 +278,7 @@ internal sealed class Host(Control dispatcher):IDisposable
         if(closeRequested){Stop();return new{online=false,capturing=false,state="stopped"};}
         var s=Status();
         if(s.State==4&&s.Width>0&&s.Height>0&&s.VideoFrames>0){
-            // Adjust once to source aspect on the first decoded frame; subsequent
-            // resizes stay under the user's control. D3D presents letterboxed.
-            var w=s.Width;var h=s.Height;
-            UI(()=>{if(preview?.Tag==null){preview!.Tag=true;int longEdge=(int)Math.Max(w,h);
-                int cw= Math.Max(260,(int)(960.0*w/longEdge));int ch=Math.Max(180,(int)(960.0*h/longEdge));
-                preview.ClientSize=new Size(cw,ch);}});
+            sourceWidth=s.Width;sourceHeight=s.Height;ResizeForGeometry();
         }
         string state=s.State switch {0=>"idle",1=>"activating",2=>"waiting",3=>"handshaking",4=>"streaming",5=>"stopping",6=>"stopped",7=>"error",_=>"unknown"};
         return new{online=s.State!=6,capturing=s.State==4&&s.VideoFrames>0&&s.Width>0&&s.Height>0,state,
@@ -259,7 +309,10 @@ internal sealed class Host(Control dispatcher):IDisposable
             if(f.Width==0||f.Height==0||f.Width>1920||f.Height>1920||f.Stride!=f.Width*4||f.PixelFormat!=1||len<f.Stride*f.Height)
                 throw new CaptureException("FRAME_FORMAT","Invalid screenshot dimensions");
             using var bitmap=new Bitmap((int)f.Width,(int)f.Height,(int)f.Stride,PixelFormat.Format32bppRgb,data);
-            using var png=new MemoryStream();bitmap.Save(png,ImageFormat.Png);
+            int x=(int)Math.Round(f.Width*cropPercent/100.0),y=(int)Math.Round(f.Height*cropPercent/100.0);
+            using var output=bitmap.Clone(new Rectangle(x,y,(int)f.Width-2*x,(int)f.Height-2*y),PixelFormat.Format32bppRgb);
+            output.RotateFlip(rotation switch{1=>RotateFlipType.Rotate90FlipNone,2=>RotateFlipType.Rotate180FlipNone,3=>RotateFlipType.Rotate270FlipNone,_=>RotateFlipType.RotateNoneFlipNone});
+            using var png=new MemoryStream();output.Save(png,ImageFormat.Png);
             return "data:image/png;base64,"+Convert.ToBase64String(png.ToArray());
         }finally{Marshal.FreeHGlobal(data);}
     }

@@ -48,6 +48,9 @@ internal static class Core
     [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] internal static extern int im_session_get_status(ulong handle,ref Status status);
     [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] internal static extern int im_session_attach_preview(ulong handle,IntPtr hwnd);
     [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] internal static extern int im_session_set_audio_playback_preferences(ulong handle,uint buffer,int sync,int deviceOutput);
+    [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] internal static extern int im_session_set_window_rotation(ulong handle,IntPtr hwnd,int turns);
+    [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] internal static extern int im_session_set_window_corner_profile(ulong handle,IntPtr hwnd,float radius,float exponent);
+    [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] internal static extern int im_session_set_window_crop(ulong handle,IntPtr hwnd,float fraction);
     [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] internal static extern int im_session_stop(ulong handle);
     [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] internal static extern void im_session_destroy(ulong handle);
     [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] internal static extern int im_session_copy_latest_video_frame(ulong handle,ref Frame info,IntPtr buffer,ref uint len,uint maxWidth,uint maxHeight);

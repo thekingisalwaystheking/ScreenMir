@@ -29,11 +29,11 @@ function recordIOSProgress(live){
   const unchangedMs=Math.round(now-lastFrameAdvance);maxUnchangedMs=Math.max(maxUnchangedMs,unchangedMs);
   state.iosProgress={frames:live.frames??null,audioPackets:live.audioPackets??null,fps:live.fps??null,previewVisible:live.previewVisible===true,unchangedMs,maxUnchangedMs};
 }
-function resetIOSProgress(){lastFrameCount=null;lastFrameAdvance=0;maxUnchangedMs=0;state.iosProgress=null;}
+function resetIOSProgress(){state.iosView={turns:0,crop:0};lastFrameCount=null;lastFrameAdvance=0;maxUnchangedMs=0;state.iosProgress=null;}
 let pending=false, scanning=false, previewArm=null, previewSources=new Map();
 const captureActive=()=>state.iosState==='running'||state.androidState==='running';
 const armValid=()=>!settings.nativeOnly&&captureActive()&&previewArm&&previewArm.until>Date.now();
-const state={iosProgress:null,iosFps:null,iosReceiver:false,iosReceiverReady:false,iosDiagnostics:[],iosDriver:{phase:'idle',detail:'Connect an iPhone to check Windows USB support.',appleReady:null,filterReady:null,devices:[]},iosError:null,iosUSB:{phase:'checking',count:null,detail:'Checking Windows USB devices…'},iosConnected:false,iosDevices:[],iosState:'idle',geometry:null,androidDevices:[],androidState:'idle',metrics:{fps:null,resolution:null},bluetoothDevices:[],bluetoothState:'idle',bluetoothRoute:null,install:null,audioMonitorState:'idle',audioMeter:null,audioOutputs:[],probe:probe.snapshot(),timing:null,notice:'Ready to connect.',profiles:PROFILES};
+const state={iosView:{turns:0,crop:0},iosProgress:null,iosFps:null,iosReceiver:false,iosReceiverReady:false,iosDiagnostics:[],iosDriver:{phase:'idle',detail:'Connect an iPhone to check Windows USB support.',appleReady:null,filterReady:null,devices:[]},iosError:null,iosUSB:{phase:'checking',count:null,detail:'Checking Windows USB devices…'},iosConnected:false,iosDevices:[],iosState:'idle',geometry:null,androidDevices:[],androidState:'idle',metrics:{fps:null,resolution:null},bluetoothDevices:[],bluetoothState:'idle',bluetoothRoute:null,install:null,audioMonitorState:'idle',audioMeter:null,audioOutputs:[],probe:probe.snapshot(),timing:null,notice:'Ready to connect.',profiles:PROFILES};
 const snapshot=()=>({...state,settings:{...settings}});
 function publish(){if(window&&!window.isDestroyed())window.webContents.send('state',snapshot());}
 function notice(message){state.notice=String(message).slice(0,350);publish();}
@@ -272,6 +272,11 @@ app.whenReady().then(async()=>{
       const live=await ios.start(id,{size:settings.iosSize,fps:settings.iosFps,protocol:settings.iosProtocol,audio:settings.iosAudio,wirelessFreshVideo:settings.wirelessFreshVideo});iosSelected=id;iosMisses=0;state.iosState='running';state.geometry=live.geometry||null;state.iosFps=live.fps??null;recordIOSProgress(live);state.iosDiagnostics=live.attempts||[];notice(live.recovered?'Capture recovered using the alternate USB protocol.':'ScreenMir capture is live. Select ScreenMir Capture in OBS.');return live;
     }catch(e){state.iosState='error';state.iosError={code:typeof e.code==='string'?e.code:'CAPTURE_FAILED',detail:safeDetail(e.message,[...driverSetup.records.values()])};state.iosDiagnostics=e.diagnostics||[];state.geometry=null;state.iosFps=null;resetIOSProgress();publish();throw new Error(state.iosError.detail);}
 
+  }));
+  route('ios:viewTransform',(turns,crop)=>operation(async()=>{
+    if(!iosSelected||state.iosState!=='running')throw new Error('Open an active iOS capture first.');
+    const result=await ios.transform(iosSelected,turns,crop);
+    state.iosView=result;return result;
   }));
   route('ios:showPreview',()=>operation(async()=>{if(!iosSelected||state.iosState!=='running')throw new Error('Open an active iOS capture first.');const r=await ios.showPreview(iosSelected);if(state.iosProgress)state.iosProgress.previewVisible=r.visible===true;return r;}));
   route('ios:snapshot',()=>operation(async()=>{if(!ios||!iosSelected||state.iosState!=='running')throw new Error('Open an active iOS capture first.');return ios.screenshot(iosSelected);}));
